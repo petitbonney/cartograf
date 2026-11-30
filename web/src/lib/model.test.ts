@@ -13,8 +13,8 @@ import {
 import { parseCartography } from './parse'
 import type { FrameworkLink } from './types'
 
-const sample = readFileSync(new URL('../../public/sample.yaml', import.meta.url), 'utf8')
-const model = buildModel(parseCartography(sample, 'sample.yaml'))
+const sample = readFileSync(new URL('../../public/sample.json', import.meta.url), 'utf8')
+const model = buildModel(parseCartography(sample, 'sample.json'))
 
 function link(over: Partial<FrameworkLink>): FrameworkLink {
   return { framework: 'f', artifact: 'g:a', type: 'dependency', pom: 'pom.xml', declared: '1', resolved: '1', status: 'resolved', ...over }

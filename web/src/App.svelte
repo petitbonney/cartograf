@@ -96,7 +96,7 @@
 
 {#if dragDepth > 0}
   <div class="drop-overlay" aria-hidden="true">
-    <div>Drop a cartograf <code>.yaml</code> or <code>.json</code> file to open it</div>
+    <div>Drop a cartograf <code>.json</code> file to open it</div>
   </div>
 {/if}
 

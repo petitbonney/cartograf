@@ -1,10 +1,12 @@
 # Output file
 
-One file, default `cartography.yaml` (`cartography.json` with `--format json`). It is the report, the input of the web UI, and the state of the next run. The format is chosen from `--format`, else from the file extension.
+One JSON file, default `cartography.json`. It is the report, the input of the web UI, and the state of the next run.
 
 ## Shape
 
-```yaml
+Outline, with comments (the file itself is JSON):
+
+```text
 meta:
   generated_at: "2026-11-25T15:30:00+01:00"
   gitlab_url: "https://gitlab.example.com"
@@ -85,12 +87,12 @@ Per branch, `sha`, `committed_at`, `default`, `maven`, `poms`, `fetch_error`, `f
 The same input gives the same bytes, so the file diffs cleanly in git:
 
 - keys sorted (`sort_keys=True`), lists sorted where order carries no meaning (poms by path, links, review items, `used_by`, `uses` versions)
-- no YAML anchors/aliases, line width 4096 (no wrapping)
+- two-space indentation, UTF-8 kept as is (`ensure_ascii=False`), a final newline
 - written to a temporary file then renamed, so an interrupted run never leaves a half-written file
 
-## YAML quoting
+## Versions stay strings
 
-Unquoted `3.10` and `1.0` load as floats, and `no`/`on`/`yes`/`off` as booleans in YAML 1.1. To keep every version a string, [store.py](../cartograf/store.py) writes **double-quoted** any string that is not a plain identifier (`[A-Za-z_][A-Za-z0-9_./@+-]*`) or that is one of `y n yes no on off true false null nan inf ~` in any case. Loading uses `yaml.safe_load`; dumping uses a `SafeDumper` subclass; no custom tags. [tests/test_store.py](../tests/test_store.py) checks the round trip.
+Versions are always JSON strings (`"3.10"`, `"1.0"`), so nothing turns them into numbers. The web UI reads the file with `JSON.parse` and writes its download with the same key order and indentation as [store.py](../cartograf/store.py), so a downloaded file diffs cleanly against one the CLI wrote.
 
 ## Size
 

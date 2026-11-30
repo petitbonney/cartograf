@@ -31,8 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--groups", help="comma-separated GitLab group IDs or full paths")
     ap.add_argument("--groups-file", type=Path, help="file with one group per line (# comments ok)")
     ap.add_argument("--url", help="GitLab base URL (default: $GITLAB_URL)")
-    ap.add_argument("--output", type=Path, help="state/output file (default: cartography.yaml|.json)")
-    ap.add_argument("--format", choices=("yaml", "json"), help="output format (default: from extension)")
+    ap.add_argument("--output", type=Path, help=f"JSON state/output file (default: {store.DEFAULT_OUTPUT})")
     ap.add_argument("--branch-window-days", type=int, help="age window for the most recent branch (default 90)")
     ap.add_argument("--exclude-branch", action="append", metavar="PATTERN", default=[],
                     help="extra branch glob to ignore (repeatable); defaults: " + ", ".join(DEFAULT_EXCLUDE_BRANCHES))
@@ -70,11 +69,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 
-    fmt = args.format
-    output: Path = args.output or Path("cartography.json" if fmt == "json" else "cartography.yaml")
-    in_fmt = store.format_for(output)  # the existing file is read in the format its name implies
+    output: Path = args.output or Path(store.DEFAULT_OUTPUT)
+    if output.suffix.lower() in (".yaml", ".yml"):
+        log.error("%s: the output is JSON only; pass a .json path (an old YAML file is not read: "
+                  "run again with --suffix and --groups)",
+                  output)
+        return 2
     try:
-        state = store.load(output, in_fmt) or {}
+        state = store.load(output) or {}
     except Exception as exc:
         log.error("cannot read %s: %s", output, exc)
         return 2
@@ -93,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         meta["generated_at"] = now.isoformat(timespec="seconds")
         analyze(state)
-        store.save(output, state, fmt)
+        store.save(output, state)
         print_summary(state, None, output)
         return 0
 
@@ -174,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
         }
     )
     analyze(new_state)
-    store.save(output, new_state, fmt)
+    store.save(output, new_state)
     print_summary(new_state, stats, output)
     return 0
 

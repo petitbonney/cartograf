@@ -1,4 +1,4 @@
-"""Generate web/public/sample.yaml: a fictional cartography output for the web UI demo.
+"""Generate web/public/sample.json: a fictional cartography output for the web UI demo.
 
 Runs the real CLI (crawl + analysis) against an in-memory fake GitLab, twice, so
 the output also has a "gone" repo. All names are made up.
@@ -22,7 +22,7 @@ from cartograf.gitlab_client import GitLabError  # noqa: E402
 from conftest import FakeGitLab, pom  # noqa: E402
 
 NOW = datetime(2026, 11, 20, 9, 30, tzinfo=timezone(timedelta(hours=1)))
-OUT = ROOT / "web" / "public" / "sample.yaml"
+OUT = ROOT / "web" / "public" / "sample.json"
 GROUPS = "platform,payments,web,data,archive"
 
 

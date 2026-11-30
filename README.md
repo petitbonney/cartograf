@@ -6,7 +6,7 @@ Maps Maven framework usage across GitLab repositories.
 - Every other repo in the given groups is classified as **linked** (uses at least one framework, with the version it uses), **adhoc** (Maven, no framework), **non-maven**, **unknown** (the GitLab API failed and nothing was read yet), or **gone** (no longer visible).
 - Links are found by Maven coordinates (`groupId:artifactId`) published by the framework repos: `parent`, `bom` (import), `dependency`, `plugin`, and `inherited` (through an intermediate parent pom from another repo, e.g. a corporate parent).
 - Static `pom.xml` parsing only, read through the GitLab API. Nothing is cloned or executed, and Maven is not run.
-- The output is a single YAML file that also serves as incremental state. On later runs only branches whose head SHA changed are re-fetched.
+- The output is a single JSON file that also serves as incremental state. On later runs only branches whose head SHA changed are re-fetched.
 
 See [docs/](docs/README.md) for the design: how the crawl, the analysis and the output file work, and why.
 
@@ -66,6 +66,8 @@ With the wrapper, only the project folder is mounted, so `--output` must point i
 ./run-in-docker.sh
 ```
 
+An older `cartography.yaml` is not read: the output is JSON only. Run once more with `--suffix` and `--groups` to start a `cartography.json`.
+
 ### Options
 
 | Option | Meaning |
@@ -73,8 +75,7 @@ With the wrapper, only the project folder is mounted, so `--output` must point i
 | `--suffix` | repo-name suffix that marks a framework (matched on the repo path slug or display name) |
 | `--groups a,b` / `--groups-file f` | group IDs or full paths (subgroups included, archived projects excluded) |
 | `--url` | GitLab base URL (else `$GITLAB_URL`) |
-| `--output` | default `cartography.yaml` (`cartography.json` with `--format json`) |
-| `--format yaml\|json` | output format |
+| `--output` | JSON output and state file, default `cartography.json` |
 | `--branch-window-days N` | the "most recent branch" must have a commit in the last N days (default 90) |
 | `--exclude-branch GLOB` | extra branches to ignore (defaults: `dependabot/*`, `renovate/*`, `renovate-*`) |
 | `--exclude-pom-path GLOB` | extra pom paths to ignore (defaults skip `src/test`, `src/it`, `target`, `node_modules`) |
@@ -88,7 +89,9 @@ Exit codes: `0` ok, `1` GitLab/auth error (including 401 or no accessible group)
 
 ## 3. Read the output
 
-```yaml
+Outline (the file is JSON):
+
+```text
 meta:        # run parameters, counts, review_counts, last_run stats
 frameworks:  # per framework: artifacts, version per branch, latest_tag, latest, used_by, links_to
 repos:       # per repo (keyed by path, matched across runs by project_id)
@@ -128,7 +131,7 @@ review:      # items that need a human look
 
 [web/](web/) is a static web UI for the output file: overview, frameworks and the versions in use, a repo × framework matrix, per-repo details with links to GitLab, and the review queue. It is plain files after the build, so it can be hosted on GitHub Pages or GitLab Pages. See [web/README.md](web/README.md).
 
-The page opens a `cartography.yaml`/`.json` you choose or drop on it. The file is read in the browser and not uploaded. It can also open a file published with the site, named in `config.json`. Only publish it that way on an access-controlled site: it names internal repositories, the GitLab URL and the token's user.
+The page opens a `cartography.json` you choose or drop on it. The file is read in the browser and not uploaded. It can also open a file published with the site, named in `config.json`. Only publish it that way on an access-controlled site: it names internal repositories, the GitLab URL and the token's user.
 
 ## 5. Limitations (by design)
 
@@ -145,4 +148,4 @@ The page opens a `cartography.yaml`/`.json` you choose or drop on it. The file i
 
 Web UI: see [web/README.md](web/README.md).
 
-Code map: [gitlab_client.py](cartograf/gitlab_client.py) (HTTP, pagination, retry) · [pom_parser.py](cartograf/pom_parser.py) · [resolver.py](cartograf/resolver.py) (parent chain, properties, management, versions) · [analyze.py](cartograf/analyze.py) (links, classification, review) · [crawl.py](cartograf/crawl.py) (inventory, branch selection, incremental fetch) · [store.py](cartograf/store.py) (deterministic YAML/JSON, always-quoted versions) · [cli.py](cartograf/cli.py).
+Code map: [gitlab_client.py](cartograf/gitlab_client.py) (HTTP, pagination, retry) · [pom_parser.py](cartograf/pom_parser.py) · [resolver.py](cartograf/resolver.py) (parent chain, properties, management, versions) · [analyze.py](cartograf/analyze.py) (links, classification, review) · [crawl.py](cartograf/crawl.py) (inventory, branch selection, incremental fetch) · [store.py](cartograf/store.py) (deterministic JSON, atomic write) · [cli.py](cartograf/cli.py).

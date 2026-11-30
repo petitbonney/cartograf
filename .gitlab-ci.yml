@@ -2,7 +2,7 @@
 #
 # By default only the UI and the fictional sample are published; people open
 # their own file in the page. To publish your data with the site, commit
-# cartography.yaml at the repository root and set the CI/CD variable
+# cartography.json at the repository root and set the CI/CD variable
 # CARTOGRAF_PUBLISH_DATA=true. Do this only where Pages access control is on:
 # the file names internal repositories, the GitLab URL and the token's user.
 #
@@ -42,9 +42,9 @@ pages:
     - npm run build
     - |
       if [ "$CARTOGRAF_PUBLISH_DATA" = "true" ]; then
-        if [ ! -f ../cartography.yaml ]; then echo "CARTOGRAF_PUBLISH_DATA is set but cartography.yaml is missing" >&2; exit 1; fi
-        cp ../cartography.yaml dist/
-        echo '{ "data": "cartography.yaml" }' > dist/config.json
+        if [ ! -f ../cartography.json ]; then echo "CARTOGRAF_PUBLISH_DATA is set but cartography.json is missing" >&2; exit 1; fi
+        cp ../cartography.json dist/
+        echo '{ "data": "cartography.json" }' > dist/config.json
       fi
     - mv dist ../public
   artifacts:

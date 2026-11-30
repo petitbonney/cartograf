@@ -5,41 +5,33 @@ import { href, parseHash } from './router.svelte'
 import { dataPath } from './store.svelte'
 
 describe('parseCartography', () => {
-  it('reads YAML with quoted versions and dates as strings', () => {
-    const d = parseCartography(
-      'meta:\n  generated_at: "2026-11-20T08:30:00+00:00"\nrepos:\n  g/a:\n    latest_tag: "3.10"\n',
-    )
-    expect(d.meta.generated_at).toBe('2026-11-20T08:30:00+00:00')
+  it('reads JSON, filling in missing sections', () => {
+    const d = parseCartography('{"meta": {"suffix": "-fw"}, "repos": {"g/a": {"latest_tag": "3.10"}}}')
+    expect(d.meta.suffix).toBe('-fw')
     expect(d.repos['g/a'].latest_tag).toBe('3.10')
     expect(d.frameworks).toEqual({})
     expect(d.review).toEqual([])
   })
 
-  it('does not turn unquoted timestamps into dates (core schema)', () => {
-    const d = parseCartography('meta:\n  generated_at: 2026-11-20\nrepos: {}\n')
-    expect(d.meta.generated_at).toBe('2026-11-20')
-  })
-
-  it('reads JSON', () => {
-    const d = parseCartography('{"meta": {"suffix": "-fw"}, "repos": {}}')
-    expect(d.meta.suffix).toBe('-fw')
+  it('rejects YAML with a pointer to JSON', () => {
+    expect(() => parseCartography('meta:\n  suffix: x\nrepos: {}\n', 'old.yaml')).toThrow(/JSON only/)
   })
 
   it('rejects HTML, empty and foreign files with a clear message', () => {
-    expect(() => parseCartography('<!doctype html><html>', 'x.yaml')).toThrow(/HTML page/)
-    expect(() => parseCartography('  \n', 'x.yaml')).toThrow(/empty/)
-    expect(() => parseCartography('a: 1\n', 'x.yaml')).toThrow(/no "repos" section/)
-    expect(() => parseCartography('a: [\n', 'x.yaml')).toThrow(/could not be parsed/)
+    expect(() => parseCartography('<!doctype html><html>', 'x.json')).toThrow(/HTML page/)
+    expect(() => parseCartography('  \n', 'x.json')).toThrow(/empty/)
+    expect(() => parseCartography('{"a": 1}', 'x.json')).toThrow(/no "repos" section/)
+    expect(() => parseCartography('{"a": [', 'x.json')).toThrow(/could not be parsed/)
   })
 })
 
 describe('untrusted paths and URLs', () => {
   it('accepts only same-site relative data paths', () => {
-    expect(dataPath('cartography.yaml')).toBe('cartography.yaml')
+    expect(dataPath('cartography.json')).toBe('cartography.json')
     expect(dataPath('data/c.json')).toBe('data/c.json')
     expect(dataPath(' ')).toBeNull()
     expect(dataPath(null)).toBeNull()
-    for (const bad of ['https://evil.test/c.yaml', '//evil.test/c.yaml', '/\\evil.test/c.yaml', 'javascript:alert(1)', 'data:text/plain,x']) {
+    for (const bad of ['https://evil.test/c.json', '//evil.test/c.json', '/\\evil.test/c.json', 'javascript:alert(1)', 'data:text/plain,x']) {
       expect(dataPath(bad)).toBeNull()
     }
   })

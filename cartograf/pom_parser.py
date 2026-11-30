@@ -1,7 +1,7 @@
 """Namespace-safe pom.xml parsing into plain dicts (no network, no Maven).
 
 Only the facts needed for analysis are kept. Keys with no value are dropped so
-the stored YAML stays small.
+the stored file stays small.
 """
 
 from __future__ import annotations

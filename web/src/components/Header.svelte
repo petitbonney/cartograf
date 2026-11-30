@@ -45,7 +45,7 @@
           <span class="muted">· {fmtDate(store.model.data.meta.generated_at)}</span>
         </span>
       {/if}
-      <input bind:this={input} type="file" accept=".yaml,.yml,.json" hidden onchange={onPick} />
+      <input bind:this={input} type="file" accept=".json,application/json" hidden onchange={onPick} />
       <button class="btn" onclick={() => input.click()}>Open file…</button>
     </div>
   </div>

@@ -1,24 +1,21 @@
-import { CORE_SCHEMA, load } from 'js-yaml'
 import type { Cartography } from './types'
 
 export class ParseError extends Error {}
 
-/**
- * Parse cartograf output (YAML or JSON) into a Cartography object.
- *
- * YAML uses the core schema: no timestamp or merge-key magic, so dates and
- * versions stay strings exactly as written (the tool quotes them anyway).
- */
+/** Parse cartograf's JSON output into a Cartography object. */
 export function parseCartography(text: string, name = 'file'): Cartography {
   const trimmed = text.trimStart()
   if (!trimmed) throw new ParseError(`${name} is empty`)
   if (trimmed.startsWith('<')) {
     throw new ParseError(`${name} looks like an HTML page, not a cartograf output file`)
   }
+  if (!trimmed.startsWith('{')) {
+    throw new ParseError(`${name} is not JSON. cartograf writes JSON only: re-run it to get a cartography.json`)
+  }
 
   let data: unknown
   try {
-    data = trimmed.startsWith('{') ? JSON.parse(text) : load(text, { schema: CORE_SCHEMA })
+    data = JSON.parse(text)
   } catch (err) {
     throw new ParseError(`${name} could not be parsed: ${(err as Error).message.split('\n')[0]}`)
   }

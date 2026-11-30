@@ -3,11 +3,11 @@ import { parseCartography } from './parse'
 
 /**
  * config.json ships with every build and says which data file, if any, the page
- * opens on load: `{"data": "cartography.yaml"}`. The default is `{"data": null}`,
+ * opens on load: `{"data": "cartography.json"}`. The default is `{"data": null}`,
  * so a site without published data makes no request that can 404.
  */
 export const CONFIG_FILE = 'config.json'
-export const SAMPLE_FILE = 'sample.yaml'
+export const SAMPLE_FILE = 'sample.json'
 
 /**
  * Only same-site relative paths are accepted (from config.json or `?data=`):

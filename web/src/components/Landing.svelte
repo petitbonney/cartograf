@@ -12,7 +12,7 @@
 <div class="page landing">
   <h1>Map framework usage across your repositories</h1>
   <p class="lead">
-    Open the <code>cartography.yaml</code> (or <code>.json</code>) written by cartograf to explore frameworks,
+    Open the <code>cartography.json</code> written by cartograf to explore frameworks,
     versions, outdated repositories and the review queue.
   </p>
 
@@ -23,7 +23,7 @@
     <strong>Choose a file</strong>
     <span class="muted">or drop it anywhere on this page</span>
   </button>
-  <input bind:this={input} type="file" accept=".yaml,.yml,.json" hidden onchange={onPick} />
+  <input bind:this={input} type="file" accept=".json,application/json" hidden onchange={onPick} />
 
   <p class="privacy">The file is read in your browser. It is not uploaded anywhere.</p>
 
@@ -35,8 +35,8 @@
   <details>
     <summary>Publishing your data with this page</summary>
     <p>
-      Put <code>cartography.yaml</code> next to <code>index.html</code> and set <code>config.json</code> to
-      <code>{'{"data": "cartography.yaml"}'}</code>: the page then opens it on load. Only do this where the site is
+      Put <code>cartography.json</code> next to <code>index.html</code> and set <code>config.json</code> to
+      <code>{'{"data": "cartography.json"}'}</code>: the page then opens it on load. Only do this where the site is
       access-controlled: the file names internal repositories, the GitLab URL and the token’s user.
     </p>
   </details>
