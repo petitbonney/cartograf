@@ -226,3 +226,49 @@ def test_dry_run_fetches_nothing(fake_gitlab):
     _, stats = crawl(fake_gitlab, {}, cfg(), NOW, dry_run=True)
     assert fake_gitlab.calls == []
     assert sorted(a for _, _, a in stats.plan) == ["fetch", "fetch", "fetch"]
+
+
+def test_used_framework_releases_are_read_at_their_tags(fake_gitlab):
+    from cartograf.cli import read_used_releases
+
+    seed(fake_gitlab)
+    fake_gitlab.tag_data[1] = ["v3.5.0"]
+    fake_gitlab.add_tag(1, "v3.4.0", "t340", {
+        "pom.xml": pom("acme-parent", g="fw", v="3.4.0", packaging="pom",
+                       props={"spark.version": "3.3.2"}, dm=("org.apache.spark:spark-core_2.12:${spark.version}",)),
+    })
+    fake_gitlab.add_project("grp", 5, "grp/job", {
+        "main": ("j1", RECENT, {"pom.xml": pom("job", g="j", v="1", parent="fw:acme-parent:3.4.0",
+                                               deps=("org.apache.spark:spark-core_2.12",))}),
+    })
+    fake_gitlab.add_project("grp", 6, "grp/ancient", {
+        "main": ("a1", RECENT, {"pom.xml": pom("anc", g="a", v="1", parent="fw:acme-parent:2.0.0")}),
+    })
+    c = cfg()
+    state, stats = crawl(fake_gitlab, {}, c, NOW)
+    state["meta"] = {"suffix": "-framework", "facts_version": FACTS_VERSION}
+    read_used_releases(fake_gitlab, state, c, stats)
+    analyze(state)
+
+    fw = state["repos"]["grp/acme-framework"]
+    assert set(fw["tags"]) == {"v3.4.0"}
+    assert fw["tags"]["v3.4.0"]["sha"] == "t340" and fw["tags"]["v3.4.0"]["version"] == "3.4.0"
+    assert stats.tags_fetched == 1
+    assert state["repos"]["grp/job"]["spark"]["version"] == "3.3.2"
+    assert state["frameworks"]["grp/acme-framework"]["versions_not_in_crawl"] == ["2.0.0"]
+    assert ("tags", 1, "2.0.0") in fake_gitlab.calls  # searched once, no such tag
+    assert fake_gitlab.calls.count(("tags", 1, "2.0.0")) == 1
+
+    # Next run: the tag's poms are kept, nothing is read again for 3.4.0.
+    fake_gitlab.calls.clear()
+    state2, stats2 = crawl(fake_gitlab, state, c, NOW)
+    read_used_releases(fake_gitlab, state2, c, stats2)
+    assert state2["repos"]["grp/acme-framework"]["tags"] == fw["tags"]
+    assert ("tags", 1, "3.4.0") not in fake_gitlab.calls
+    assert stats2.tags_fetched == 0
+
+    # --full drops stored tags; they are read again when still needed.
+    state3, stats3 = crawl(fake_gitlab, state2, cfg(full=True), NOW)
+    assert "tags" not in state3["repos"]["grp/acme-framework"]
+    read_used_releases(fake_gitlab, state3, c, stats3)
+    assert stats3.tags_fetched == 1

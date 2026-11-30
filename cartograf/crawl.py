@@ -1,4 +1,5 @@
-"""Pass 0 (inventory + branch selection) and incremental fetch of pom facts."""
+"""Pass 0 (inventory + branch selection), incremental fetch of pom facts, and
+framework poms at the release tags that repos use."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from . import FACTS_VERSION
 from .analyze import is_framework
 from .gitlab_client import AuthError, GitLabClient, GitLabError, NotFound
 from .pom_parser import PomParseError, is_pom_path, parse_pom
-from .resolver import latest_tag_version
+from .resolver import latest_tag_version, version_from_tag
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +47,7 @@ class CrawlStats:
     reused: int = 0
     errors: int = 0
     gone: int = 0
+    tags_fetched: int = 0
     missing_groups: list[str] = field(default_factory=list)
     plan: list[tuple[str, str, str]] = field(default_factory=list)  # (repo, branch, action)
 
@@ -232,6 +234,9 @@ def crawl(
             entry["latest_tag"] = tags[pid]
         elif old.get("latest_tag"):
             entry["latest_tag"] = old["latest_tag"]
+        if old.get("tags") and not full and is_framework(path, p, cfg.suffix):
+            # Release tags don't move: poms read at a tag are kept (see fetch_tag_poms).
+            entry["tags"] = old["tags"]
         blist, err = branch_lists.get(pid, ([], None))
         old_branches = old.get("branches") or {}
         if err:
@@ -324,3 +329,69 @@ def crawl(
     new_state["repos"] = new_repos
     return new_state, stats
 
+
+
+def _tag_preference(name: str, version: str) -> tuple:
+    return (name != f"v{version}", name != version, name)
+
+
+def fetch_tag_poms(
+    client: GitLabClient,
+    state: dict,
+    needed: dict[str, list[str]],
+    cfg: CrawlConfig,
+    stats: CrawlStats,
+    attempted: set[tuple[str, str]],
+) -> int:
+    """Read framework poms at the release tags of `needed` versions ({framework path: [version]}).
+
+    The analysis lists these versions (`frameworks.<fw>.versions_not_in_crawl`): repos use them,
+    but no crawled branch has them. Each (framework, version) is tried once per run; the tag is
+    found by name (`v1.2.3`, `1.2.3`, `name-1.2.3`, ...). Returns how many tags were read.
+    """
+    repos = state.get("repos") or {}
+    jobs = []
+    for fw, versions in sorted(needed.items()):
+        r = repos.get(fw)
+        if not r or r.get("status") == "gone":
+            continue
+        for v in versions:
+            if (fw, v) not in attempted:
+                attempted.add((fw, v))
+                jobs.append((fw, r["project_id"], v))
+
+    def run(job):
+        fw, pid, v = job
+        try:
+            found = [t for t in client.tags(pid, search=v) if version_from_tag(t.get("name", "")) == v]
+            if not found:
+                return job, None, None, None
+            tag = min(found, key=lambda t: _tag_preference(t["name"], v))
+            sha = (tag.get("commit") or {}).get("id")
+            if (repos[fw].get("tags") or {}).get(tag["name"], {}).get("sha") == sha:
+                return job, None, None, None  # already read: its poms don't carry this version
+            return job, tag["name"], {"sha": sha, "version": v,
+                                      **fetch_branch(client, pid, sha, cfg.exclude_pom_paths)}, None
+        except AuthError:
+            raise
+        except GitLabError as exc:
+            return job, None, None, str(exc)
+
+    read = 0
+    with ThreadPoolExecutor(max_workers=cfg.workers) as pool:
+        for fut in as_completed([pool.submit(run, j) for j in jobs]):
+            (fw, _, v), name, facts, err = fut.result()
+            if err:
+                stats.errors += 1
+                log.warning("%s: reading release %s: %s", fw, v, err)
+            elif facts is None:
+                log.info("%s: no release tag for version %s", fw, v)
+            else:
+                facts["poms"] = sorted(facts["poms"], key=lambda f: f["path"])
+                tags = repos[fw].setdefault("tags", {})
+                tags[name] = facts
+                repos[fw]["tags"] = dict(sorted(tags.items()))
+                read += 1
+                log.info("%s: read poms at tag %s", fw, name)
+    stats.tags_fetched += read
+    return read

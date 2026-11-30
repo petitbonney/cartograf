@@ -184,9 +184,9 @@ class GitLabClient:
             {"ref": ref},
         )
 
-    def tags(self, project_id: int, limit: int = 100) -> list[dict]:
-        """Most recently updated tags (one page)."""
-        return self.get(
-            f"/projects/{project_id}/repository/tags",
-            {"order_by": "updated", "sort": "desc", "per_page": limit},
-        )
+    def tags(self, project_id: int, limit: int = 100, search: str | None = None) -> list[dict]:
+        """Most recently updated tags (one page), optionally only those whose name contains `search`."""
+        params: dict = {"order_by": "updated", "sort": "desc", "per_page": limit}
+        if search:
+            params["search"] = search
+        return self.get(f"/projects/{project_id}/repository/tags", params)

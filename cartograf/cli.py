@@ -16,6 +16,7 @@ from .crawl import (
     DEFAULT_EXCLUDE_POM_PATHS,
     CrawlConfig,
     crawl,
+    fetch_tag_poms,
 )
 from .gitlab_client import AuthError, GitLabClient, GitLabError
 
@@ -41,7 +42,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--full", action="store_true", help="ignore stored SHAs and re-fetch everything")
     ap.add_argument("--analyze-only", action="store_true", help="no network: re-run analysis on stored facts")
     ap.add_argument("--dry-run", action="store_true", help="inventory + branch selection only; print what would be fetched")
-    ap.add_argument("--no-tags", action="store_true", help="do not fetch framework tags for the latest version")
+    ap.add_argument("--no-tags", action="store_true",
+                    help="do not read framework tags (latest version, and poms of the releases repos use)")
     ap.add_argument("--verbose", "-v", action="store_true")
     return ap
 
@@ -130,6 +132,9 @@ def main(argv: list[str] | None = None) -> int:
         user = client.current_user()
         log.info("authenticated as %s on %s", user.get("username"), url)
         new_state, stats = crawl(client, state, cfg, now, dry_run=args.dry_run)
+        if cfg.fetch_tags and not args.dry_run:
+            new_state.setdefault("meta", {})["suffix"] = suffix
+            read_used_releases(client, new_state, cfg, stats)
     except AuthError as exc:
         log.error("%s", exc)
         return 1
@@ -170,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
                 "reused": stats.reused,
                 "fetch_errors": stats.errors,
                 "gone": stats.gone,
+                "tags_fetched": stats.tags_fetched,
                 "missing_groups": stats.missing_groups,
                 "api_requests": client.request_count,
             },
@@ -179,6 +185,21 @@ def main(argv: list[str] | None = None) -> int:
     store.save(output, new_state)
     print_summary(new_state, stats, output)
     return 0
+
+
+def read_used_releases(client, state: dict, cfg: CrawlConfig, stats, rounds: int = 3) -> None:
+    """Read framework poms at the release tags repos use but no crawled branch has.
+
+    A release read this way can itself point at older releases (its parent, other
+    frameworks), hence a few rounds.
+    """
+    attempted: set[tuple[str, str]] = set()
+    for _ in range(rounds):
+        analyze(state)
+        needed = {fw: f["versions_not_in_crawl"] for fw, f in (state.get("frameworks") or {}).items()
+                  if f.get("versions_not_in_crawl")}
+        if not needed or not fetch_tag_poms(client, state, needed, cfg, stats, attempted):
+            return
 
 
 def print_summary(state: dict, stats, output: Path) -> None:
@@ -193,9 +214,12 @@ def print_summary(state: dict, stats, output: Path) -> None:
             unknown=f", {c['unknown']} unknown" if c.get("unknown") else "",
         ),
     ]
+    lines.append(f"Spark: {c.get('spark', 0)} repos use Spark"
+                 + (f", {c['spark_unknown']} unknown" if c.get("spark_unknown") else ""))
     if stats is not None:
         lines.append(f"Branches: {stats.branches} selected, {stats.fetched} fetched, "
-                     f"{stats.reused} unchanged (skipped), {stats.errors} errors")
+                     f"{stats.reused} unchanged (skipped), {stats.errors} errors; "
+                     f"{stats.tags_fetched} framework release tags read")
     rc = meta.get("review_counts") or {}
     if rc:
         lines.append("Review: " + ", ".join(f"{k}={v}" for k, v in rc.items()))

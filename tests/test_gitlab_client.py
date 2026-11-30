@@ -86,3 +86,12 @@ def test_token_not_in_repr():
     c = GitLabClient("https://gitlab.test", "secret-token")
     assert "secret-token" not in repr(c)
     assert "secret-token" not in str(vars(c).get("api"))
+
+
+def test_tags_search(client):
+    s = client.install([response(body=[{"name": "v1.2.3", "commit": {"id": "abc"}}]), response(body=[])])
+    assert client.tags(7, search="1.2.3")[0]["commit"]["id"] == "abc"
+    url, params = s.calls[0]
+    assert url.endswith("/projects/7/repository/tags") and params["search"] == "1.2.3"
+    client.tags(7)
+    assert "search" not in s.calls[1][1]

@@ -104,7 +104,7 @@ class FakeGitLab:
         self.groups: dict[str, list[dict]] = {}
         self.branch_data: dict[int, list[dict]] = {}
         self.files: dict[tuple[int, str], dict[str, str]] = {}  # (pid, sha) -> {path: content}
-        self.tag_data: dict[int, list[str]] = {}
+        self.tag_data: dict[int, list] = {}  # names, or (name, sha) for tags with files
         self.calls: list[tuple] = []
         self.request_count = 0
 
@@ -149,8 +149,20 @@ class FakeGitLab:
         except KeyError:
             raise NotFound(path, 404) from None
 
-    def tags(self, pid, limit=100):
-        return [{"name": t} for t in self.tag_data.get(pid, [])]
+    def add_tag(self, pid: int, name: str, sha: str, files: dict[str, str]):
+        """A release tag whose poms can be read (files at commit `sha`)."""
+        self.tag_data.setdefault(pid, []).append((name, sha))
+        self.files[(pid, sha)] = files
+
+    def tags(self, pid, limit=100, search=None):
+        if search is not None:  # the plain listing (latest tag) is not a fetch
+            self.calls.append(("tags", pid, search))
+        out = []
+        for t in self.tag_data.get(pid, []):
+            name, sha = t if isinstance(t, tuple) else (t, f"sha-{t}")
+            if search is None or search in name:
+                out.append({"name": name, "commit": {"id": sha}})
+        return out
 
 
 @pytest.fixture
