@@ -8,7 +8,7 @@ Maps Maven framework usage across GitLab repositories.
 - Static `pom.xml` parsing only, read through the GitLab API. Nothing is cloned or executed, and Maven is not run.
 - The output is a single YAML file that also serves as incremental state. On later runs only branches whose head SHA changed are re-fetched.
 
-See [PLAN.md](PLAN.md) for the full design.
+See [docs/](docs/README.md) for the design: how the crawl, the analysis and the output file work, and why.
 
 ## 1. Create a token
 

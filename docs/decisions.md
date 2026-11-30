@@ -1,0 +1,37 @@
+# Goal and decisions
+
+## Goal
+
+Build a cartography of Maven dependencies across GitLab repositories, focused on **framework** repositories.
+
+- Some central repos (frameworks) share a common suffix in their repository name.
+- Which repos use which framework is not known up front.
+- Input: the suffix and a list of GitLab groups on one GitLab instance.
+- Output: for every repo, whether it is a framework, a repo linked to one or more frameworks (with the framework version it uses), an ad hoc Maven repo (no framework), or not a Maven repo.
+
+## Decisions
+
+| Topic | Decision | Why |
+|---|---|---|
+| Where it runs | A local script run by a person who can read all target repos, not a GitLab CI job. | Visibility follows the person's access; no CI token with wide read rights is needed. |
+| How it runs | [run-in-docker.sh](../run-in-docker.sh) runs it in a throwaway `python:3.13-slim` container. A corporate CA and a PyPI mirror can be passed in. | Nothing to install on the host except Docker. |
+| Language | Python 3.10+ (container uses 3.13). | Simple HTTP + XML + YAML work, good stdlib. |
+| Auth | Personal access token in `GITLAB_TOKEN`, scope `read_api`. URL from `--url`, `GITLAB_URL`, or the stored `meta.gitlab_url`. | `read_api` covers the tree, raw file, branch and tag endpoints; no clone, so no `read_repository`. |
+| Token handling | Sent only in the `PRIVATE-TOKEN` header. Never logged, never in a URL, never written to the output. The token's user name is recorded in `meta.token_user`. | Output files get shared; results depend on whose token was used. |
+| Framework identification | A repo is a framework if its **path slug or display name** ends with the suffix. The suffix is not looked for in artifactIds. | The suffix is a repo naming convention, not a Maven one. |
+| Link detection | Match on Maven coordinates (`groupId:artifactId`) published by framework repos, not on text search for the suffix. | Text search gives false positives; coordinates are what Maven uses. Text hits that don't match are still reported as `weak_signal`. |
+| Analysis scope | Static parsing of `pom.xml`. No `mvn`, no transitive resolution, no profiles. | Fast, safe (no code from the repos runs), no Nexus access needed. |
+| Never guess | A version that cannot be resolved from crawled data is `null` with a `reason`, and goes to `review`. | A wrong version is worse than an honest unknown. |
+| Branches | Default branch plus the most recently committed other branch, if committed within a window (default 90 days) and not a bot branch. | There is no branch convention; this catches in-progress upgrades without reading every branch. |
+| Re-runs | Incremental: only (project, branch) pairs whose head SHA changed are re-fetched. `--full` re-fetches everything. | Hundreds of repos; most don't change between runs. |
+| Output | One file, YAML by default (`--format json` possible), which is also the incremental state. Deterministic so it diffs in git. | One artifact to keep, share, and diff. |
+| State key | Repos are matched across runs by **project ID**; displayed by path. | Renames and moves change the path, not the ID. |
+| Failures | A failed API call never erases what is known: earlier facts are kept and flagged, and the call is retried next run. With no earlier facts the repo is `unknown`, never `non-maven`. | One flaky call should not make a repo lose its framework links. |
+| Viewing | A static web UI ([web/](../web/)) reads the output file in the browser. | Easier to browse than YAML; no server, the file is not uploaded. |
+| Scale | Hundreds of repos, an unknown share of them Maven. Non-Maven repos are detected and kept as `non-maven`. | |
+
+## Scope
+
+In scope: frameworks and their users within the given groups, as visible to the token's user, on up to two branches per repo.
+
+Out of scope: see [limits-and-future.md](limits-and-future.md).
