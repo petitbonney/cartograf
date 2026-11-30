@@ -1,6 +1,7 @@
 import { applyScopeEdits, downloadName, isoLocal, saveText, serialize, type ScopeEdits } from './download'
 import { buildModel, type Model } from './model'
 import { parseCartography } from './parse'
+import { sameScope, scopeChanges } from './scope'
 import type { Migration } from './types'
 
 /**
@@ -20,11 +21,6 @@ export function dataPath(value: unknown): string | null {
   const v = value.trim()
   if (/^[a-z][a-z0-9+.-]*:/i.test(v) || v.startsWith('//') || v.includes('\\')) return null
   return v
-}
-
-function sameScope(a: Migration | null | undefined, b: Migration | null | undefined): boolean {
-  const out = (m: Migration | null | undefined) => m?.in_scope === false
-  return out(a) === out(b) && (!out(a) || (a?.reason ?? '') === (b?.reason ?? ''))
 }
 
 class DataStore {
@@ -66,22 +62,20 @@ class DataStore {
     return this.migrationOf(path)?.in_scope !== false
   }
 
+  /** Repos under a framework follow it in or out (see scopeChanges). */
   setInScope(paths: string[], inScope: boolean) {
-    const now = isoLocal(new Date())
-    for (const path of paths) {
-      const current = this.migrationOf(path)
-      const next: Migration | null = inScope
-        ? null
-        : { in_scope: false, ...(current?.reason ? { reason: current.reason } : {}), updated_at: now }
-      this.record(path, next)
-    }
+    if (!this.model) return
+    const changes = scopeChanges(this.model, (p) => this.migrationOf(p), paths, inScope, isoLocal(new Date()))
+    for (const [path, next] of Object.entries(changes)) this.record(path, next)
   }
 
+  /** Giving a reason makes it the repo's own decision: it no longer follows its framework back in. */
   setReason(path: string, reason: string) {
     const current = this.migrationOf(path)
     if (current?.in_scope !== false) return
     const r = reason.trim()
-    const { reason: _old, ...rest } = current
+    if (r === (current.reason ?? '')) return
+    const { reason: _old, framework: _fw, ...rest } = current
     this.record(path, { ...rest, ...(r ? { reason: r } : {}), updated_at: isoLocal(new Date()) })
   }
 

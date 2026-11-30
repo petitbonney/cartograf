@@ -68,6 +68,14 @@
           </label>
         {/if}
       </header>
+      {#if canMigrate && model.frameworkByPath.has(path)}
+        <p class="muted small follow">The repositories that use this framework follow it in or out of the migration.</p>
+      {/if}
+      {#if canMigrate && !inScope && migration?.framework}
+        <p class="small with-fw">
+          Taken out with the framework <a href={href(['frameworks', migration.framework])}>{migration.framework}</a>: it comes back in with it.
+        </p>
+      {/if}
       {#if canMigrate && !inScope}
         <label class="reason-field">
           <span class="secondary">Why it is out (optional)</span>
@@ -338,6 +346,10 @@
     height: 16px;
     margin: 0;
     accent-color: var(--accent);
+  }
+  .follow,
+  .with-fw {
+    margin: 0 0 12px;
   }
   .reason-field {
     display: flex;

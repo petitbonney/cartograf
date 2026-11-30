@@ -84,6 +84,8 @@ export interface RepoSpark {
 export interface Migration {
   in_scope: boolean
   reason?: string
+  /** taken out with this framework, which it is under; putting the framework back in brings it back */
+  framework?: string
   updated_at?: string
 }
 

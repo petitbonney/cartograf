@@ -161,7 +161,7 @@
         {#each rows as r (r.path)}
           {@const canMigrate = migratable(r)}
           {@const inScope = canMigrate && store.inScope(r.path)}
-          {@const reason = store.migrationOf(r.path)?.reason}
+          {@const migration = store.migrationOf(r.path)}
           <tr class:out={canMigrate && !inScope}>
             <td class="check">
               {#if canMigrate}
@@ -177,7 +177,13 @@
               <a href={href(['repos', r.path])}><strong>{r.name}</strong></a>
               <div class="muted small">{r.group}</div>
               {#if canMigrate && !inScope}
-                <div class="small out-note">Out of the migration{reason ? `: ${reason}` : ''}</div>
+                <div class="small out-note">
+                  {#if migration?.framework}
+                    Out of the migration with <a href={href(['frameworks', migration.framework])}>{nameOf(migration.framework)}</a>
+                  {:else}
+                    Out of the migration{migration?.reason ? `: ${migration.reason}` : ''}
+                  {/if}
+                </div>
               {/if}
             </td>
             <td><KindBadge kind={r.kind} /></td>

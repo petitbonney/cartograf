@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest'
+import type { ScopeEdits } from './download'
+import { buildModel } from './model'
+import { sameScope, scopeChanges } from './scope'
+import type { Cartography, Migration, Repo, SparkUses } from './types'
+
+const NOW = '2026-11-30T12:00:00+01:00'
+
+function repo(uses: SparkUses, frameworks: string[] = [], migration?: Migration): Repo {
+  const framework_links = frameworks.map((framework) => ({
+    framework,
+    artifact: `g:${framework}`,
+    type: 'dependency',
+    pom: 'pom.xml',
+    declared: '1',
+    resolved: '1',
+    status: 'resolved',
+  }))
+  return {
+    default_branch: 'main',
+    branches: { main: { default: true, maven: true, framework_links } },
+    spark: { uses },
+    ...(migration ? { migration } : {}),
+  }
+}
+
+// fw-a <- fw-b (a framework using fw-a) <- app-c; fw-a <- app-a, own-out, no-spark; fw-a <- fw-c (no Spark) <- app-d
+const data: Cartography = {
+  meta: {},
+  frameworks: {
+    'p/fw-a': { used_by: ['p/app-a', 'p/own-out', 'p/no-spark', 'p/fw-b', 'p/fw-c'] },
+    'p/fw-b': { used_by: ['p/app-c'], links_to: ['p/fw-a'] },
+    'p/fw-c': { used_by: ['p/app-d'], links_to: ['p/fw-a'] },
+  },
+  repos: {
+    'p/fw-a': repo('yes'),
+    'p/fw-b': repo('yes', ['p/fw-a']),
+    'p/fw-c': repo('no', ['p/fw-a']),
+    'p/app-a': repo('yes', ['p/fw-a']),
+    'p/app-c': repo('unknown', ['p/fw-b']),
+    'p/app-d': repo('yes', ['p/fw-c']),
+    'p/own-out': repo('yes', ['p/fw-a'], { in_scope: false, reason: 'gone soon' }),
+    'p/no-spark': repo('no', ['p/fw-a']),
+    'p/alone': repo('yes'),
+  },
+  review: [],
+}
+const model = buildModel(data)
+
+/** Applies changes on top of the file's migrations, like the store does. */
+function state(edits: ScopeEdits = {}) {
+  return (p: string) => (p in edits ? edits[p] : (data.repos[p]?.migration ?? null))
+}
+
+describe('scopeChanges', () => {
+  it('takes the repos under a framework out with it, through other frameworks', () => {
+    const out = scopeChanges(model, state(), ['p/fw-a'], false, NOW)
+    expect(out).toEqual({
+      'p/fw-a': { in_scope: false, updated_at: NOW },
+      'p/app-a': { in_scope: false, framework: 'p/fw-a', updated_at: NOW },
+      'p/fw-b': { in_scope: false, framework: 'p/fw-a', updated_at: NOW },
+      // under fw-b, which is now out
+      'p/app-c': { in_scope: false, framework: 'p/fw-b', updated_at: NOW },
+      // fw-c has no Spark and stays as it is, but the repos under it follow fw-a
+      'p/app-d': { in_scope: false, framework: 'p/fw-a', updated_at: NOW },
+    })
+  })
+
+  it('leaves alone a plain repo', () => {
+    expect(scopeChanges(model, state(), ['p/alone'], false, NOW)).toEqual({ 'p/alone': { in_scope: false, updated_at: NOW } })
+  })
+
+  it('brings back the repos a framework took out, and only those', () => {
+    const out = scopeChanges(model, state(), ['p/fw-a'], false, NOW)
+    const back = scopeChanges(model, state(out), ['p/fw-a'], true, NOW)
+    expect(back).toEqual({ 'p/fw-a': null, 'p/app-a': null, 'p/fw-b': null, 'p/app-c': null, 'p/app-d': null })
+  })
+
+  it('brings back what a sub-framework took out when only it comes back', () => {
+    const out = scopeChanges(model, state(), ['p/fw-a'], false, NOW)
+    expect(scopeChanges(model, state(out), ['p/fw-b'], true, NOW)).toEqual({ 'p/fw-b': null, 'p/app-c': null })
+  })
+
+  it('keeps out a repo whose own decision it is', () => {
+    const out = scopeChanges(model, state(), ['p/fw-a'], false, NOW)
+    const edits = { ...out, 'p/app-a': { in_scope: false, reason: 'mine', updated_at: NOW } }
+    expect(scopeChanges(model, state(edits), ['p/fw-a'], true, NOW)).not.toHaveProperty('p/app-a')
+  })
+
+  it('ignores repos that cannot be in the migration', () => {
+    expect(scopeChanges(model, state(), ['p/no-spark', 'p/fw-c'], false, NOW)).toEqual({})
+  })
+})
+
+describe('sameScope', () => {
+  it('tells repos taken out with different frameworks apart', () => {
+    expect(sameScope({ in_scope: false, framework: 'a' }, { in_scope: false, framework: 'a', updated_at: NOW })).toBe(true)
+    expect(sameScope({ in_scope: false, framework: 'a' }, { in_scope: false })).toBe(false)
+    expect(sameScope(null, { in_scope: true })).toBe(true)
+  })
+})

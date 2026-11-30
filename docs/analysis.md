@@ -170,3 +170,5 @@ Each usage has `pom`, `artifact`, `via`, `declared`, `resolved`, `status`, and w
 ### Migration scope
 
 `repos.<path>.migration` is a decision, not a fact or a derived field: the web UI writes it, the crawl copies it forward, the analysis ignores it. A repo is in the migration unless `migration.in_scope` is `false`. Only repos whose Spark use is `yes` or `unknown` can be taken out.
+
+Taking a framework out also takes out every repo under it: the repos that use it, directly or through another framework. Those get `migration.framework`, the nearest framework out of the migration above them; repos already out keep their own decision. Putting a framework back in brings back the repos it took out, and the ones under them in turn. Giving such a repo a reason makes it its own decision: it drops `framework` and stays out.

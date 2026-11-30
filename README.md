@@ -3,7 +3,7 @@
 Inventories the GitLab repositories in a Spark on-prem to cloud migration: which Maven repos use Spark, at which effective version, and which of them are in the migration.
 
 - A repo **uses Spark** when an `org.apache.spark:spark-*` artifact reaches it: declared in its own poms, inherited from a parent, or brought by a framework (or another crawled library) it depends on. Its **effective Spark version** follows Maven's rules as far as static data allows. Spark-related libraries (Delta, connectors) are reported as signals only.
-- Every Spark repo is **in the migration** by default. The web UI takes repos out (with an optional reason) and downloads the updated file, named with the date and time. The flags are kept by the next crawl.
+- Every Spark repo is **in the migration** by default. The web UI takes repos out (with an optional reason; the repos under a framework follow it) and downloads the updated file, named with the date and time. The flags are kept by the next crawl.
 
 Under this sits a map of Maven framework usage:
 
@@ -106,7 +106,7 @@ repos:       # per repo (keyed by path, matched across runs by project_id)
     uses: {grp/acme-framework: {main: ["3.4.0"]}}
     spark:                      # uses (yes|no|unknown), version, version_status, via, versions per branch,
                                 # scala, frameworks, signals
-    migration:                  # only when taken out in the web UI: {in_scope: false, reason, updated_at}
+    migration:                  # only when taken out in the web UI: {in_scope: false, reason, framework, updated_at}
     tags:                       # frameworks only: poms read at release tags that repos use
     branches:
       main:

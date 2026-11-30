@@ -60,6 +60,7 @@ repos:
     migration:                     # a decision made in the web UI; only when out of the migration
       in_scope: false
       reason: "decommissioned"
+      framework: grp/acme-framework  # only when taken out with this framework (it comes back in with it)
       updated_at: "2026-11-30T10:14:57+01:00"
     tags:                          # frameworks only: release tags read because repos use them
       v3.4.0: {sha: "...", version: "3.4.0", maven: true, poms: [...]}
