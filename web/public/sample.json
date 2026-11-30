@@ -11,10 +11,19 @@
         }
       },
       "latest": "0.9.3",
-      "latest_tag": null,
+      "latest_tag": "0.9.3",
       "project_id": 1004,
+      "spark_versions": {
+        "0.9.1": [
+          "3.3.2"
+        ],
+        "0.9.3": [
+          "3.5.1"
+        ]
+      },
       "status": "active",
       "used_by": [
+        "data/feature-store",
         "data/ingest",
         "data/reporting",
         "data/warehouse-sync"
@@ -107,13 +116,15 @@
   "meta": {
     "branch_window_days": 90,
     "counts": {
-      "adhoc": 3,
+      "adhoc": 4,
       "frameworks": 4,
       "gone": 1,
-      "linked": 14,
-      "maven": 21,
+      "linked": 15,
+      "maven": 23,
       "non_maven": 4,
-      "repos_seen": 26,
+      "repos_seen": 28,
+      "spark": 7,
+      "spark_unknown": 1,
       "unknown": 1
     },
     "exclude_branches": [
@@ -143,26 +154,30 @@
     ],
     "last_run": {
       "api_requests": 0,
-      "branches": 28,
+      "branches": 31,
       "fetch_errors": 2,
       "fetched": 0,
       "gone": 1,
       "missing_groups": [
         "archive"
       ],
-      "projects": 26,
-      "reused": 26
+      "projects": 28,
+      "reused": 29,
+      "tags_fetched": 0
     },
     "review_counts": {
       "branch_disagreement": 2,
       "fetch_error": 2,
       "inventory_error": 1,
-      "parent_version_not_in_crawl": 2,
       "pom_error": 1,
       "range_version": 1,
       "snapshot_version": 1,
+      "spark_branch_disagreement": 1,
+      "spark_signal": 1,
+      "spark_version_conflict": 1,
+      "spark_version_unresolved": 1,
       "unresolved_parent": 1,
-      "unresolved_version": 4,
+      "unresolved_version": 1,
       "weak_signal": 1
     },
     "suffix": "-framework",
@@ -183,13 +198,19 @@
               "path": "pom.xml"
             }
           ],
-          "sha": "b0k0001"
+          "sha": "b0k0001",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "adhoc",
       "name": "broken-pom",
-      "project_id": 1024,
+      "project_id": 1026,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "web_url": "https://gitlab.example.com/data/broken-pom"
     },
@@ -204,22 +225,253 @@
           "poms": [
             {
               "artifactId": "etl-core",
+              "dependencies": [
+                {
+                  "artifactId": "spark-core_2.12",
+                  "groupId": "org.apache.spark",
+                  "scope": "provided",
+                  "version": "${spark.version}"
+                },
+                {
+                  "artifactId": "spark-sql_2.12",
+                  "groupId": "org.apache.spark",
+                  "scope": "provided",
+                  "version": "${spark.version}"
+                }
+              ],
               "groupId": "com.acme.data",
               "packaging": "jar",
               "path": "pom.xml",
+              "properties": {
+                "spark.version": "3.5.1"
+              },
               "version": "0.9.3"
             }
           ],
-          "sha": "e0a4f21"
+          "sha": "e0a4f21",
+          "spark": {
+            "scala": [
+              "2.12"
+            ],
+            "scopes": [
+              "provided"
+            ],
+            "usages": [
+              {
+                "artifact": "org.apache.spark:spark-core_2.12",
+                "declared": "${spark.version}",
+                "pom": "pom.xml",
+                "resolved": "3.5.1",
+                "scope": "provided",
+                "status": "resolved",
+                "via": "direct"
+              },
+              {
+                "artifact": "org.apache.spark:spark-sql_2.12",
+                "declared": "${spark.version}",
+                "pom": "pom.xml",
+                "resolved": "3.5.1",
+                "scope": "provided",
+                "status": "resolved",
+                "via": "direct"
+              }
+            ],
+            "uses": "yes",
+            "version": "3.5.1",
+            "version_status": "resolved",
+            "versions": [
+              "3.5.1"
+            ],
+            "via": [
+              "direct"
+            ]
+          }
         }
       },
       "default_branch": "main",
       "kind": "framework",
-      "latest_tag": null,
+      "latest_tag": "0.9.3",
       "name": "etl-framework",
       "project_id": 1004,
+      "spark": {
+        "branch": "main",
+        "scala": [
+          "2.12"
+        ],
+        "uses": "yes",
+        "version": "3.5.1",
+        "version_status": "resolved",
+        "versions": {
+          "main": [
+            "3.5.1"
+          ]
+        },
+        "via": [
+          "direct"
+        ]
+      },
       "status": "active",
+      "tags": {
+        "v0.9.1": {
+          "maven": true,
+          "poms": [
+            {
+              "artifactId": "etl-core",
+              "dependencies": [
+                {
+                  "artifactId": "spark-core_2.12",
+                  "groupId": "org.apache.spark",
+                  "scope": "provided",
+                  "version": "${spark.version}"
+                },
+                {
+                  "artifactId": "spark-sql_2.12",
+                  "groupId": "org.apache.spark",
+                  "scope": "provided",
+                  "version": "${spark.version}"
+                }
+              ],
+              "groupId": "com.acme.data",
+              "packaging": "jar",
+              "path": "pom.xml",
+              "properties": {
+                "spark.version": "3.3.2"
+              },
+              "version": "0.9.1"
+            }
+          ],
+          "sha": "e0a4091",
+          "version": "0.9.1"
+        }
+      },
       "web_url": "https://gitlab.example.com/data/etl-framework"
+    },
+    "data/feature-store": {
+      "branches": {
+        "main": {
+          "committed_at": "2026-11-04T09:30:00+01:00",
+          "default": true,
+          "framework_links": [
+            {
+              "artifact": "com.acme.data:etl-core",
+              "behind": false,
+              "declared": "0.9.3",
+              "framework": "data/etl-framework",
+              "framework_latest": "0.9.3",
+              "pom": "pom.xml",
+              "resolved": "0.9.3",
+              "status": "resolved",
+              "type": "dependency"
+            }
+          ],
+          "kind": "linked",
+          "maven": true,
+          "poms": [
+            {
+              "artifactId": "feature-store",
+              "dependencies": [
+                {
+                  "artifactId": "etl-core",
+                  "groupId": "com.acme.data",
+                  "version": "0.9.3"
+                }
+              ],
+              "dependencyManagement": [
+                {
+                  "artifactId": "spark-core_2.12",
+                  "groupId": "org.apache.spark",
+                  "version": "3.4.0"
+                }
+              ],
+              "groupId": "com.acme.data",
+              "packaging": "jar",
+              "path": "pom.xml",
+              "version": "1.0.0"
+            }
+          ],
+          "sha": "f5s0001",
+          "spark": {
+            "frameworks": [
+              "data/etl-framework"
+            ],
+            "scala": [
+              "2.12"
+            ],
+            "scopes": [
+              "provided"
+            ],
+            "usages": [
+              {
+                "artifact": "org.apache.spark:spark-core_2.12",
+                "declared": "3.4.0",
+                "framework": "data/etl-framework",
+                "managed_by": "com.acme.data:feature-store:1.0.0",
+                "pom": "pom.xml",
+                "resolved": "3.4.0",
+                "scope": "provided",
+                "status": "managed",
+                "through": "com.acme.data:etl-core:0.9.3 (data/etl-framework)",
+                "via": "framework"
+              },
+              {
+                "artifact": "org.apache.spark:spark-sql_2.12",
+                "declared": "${spark.version}",
+                "framework": "data/etl-framework",
+                "pom": "pom.xml",
+                "resolved": "3.5.1",
+                "scope": "provided",
+                "status": "transitive",
+                "through": "com.acme.data:etl-core:0.9.3 (data/etl-framework)",
+                "via": "framework"
+              }
+            ],
+            "uses": "yes",
+            "version": null,
+            "version_status": "conflict",
+            "versions": [
+              "3.4.0",
+              "3.5.1"
+            ],
+            "via": [
+              "framework"
+            ]
+          }
+        }
+      },
+      "default_branch": "main",
+      "kind": "linked",
+      "name": "feature-store",
+      "project_id": 1025,
+      "spark": {
+        "branch": "main",
+        "frameworks": [
+          "data/etl-framework"
+        ],
+        "scala": [
+          "2.12"
+        ],
+        "uses": "yes",
+        "version": null,
+        "version_status": "conflict",
+        "versions": {
+          "main": [
+            "3.4.0",
+            "3.5.1"
+          ]
+        },
+        "via": [
+          "framework"
+        ]
+      },
+      "status": "active",
+      "uses": {
+        "data/etl-framework": {
+          "main": [
+            "0.9.3"
+          ]
+        }
+      },
+      "web_url": "https://gitlab.example.com/data/feature-store"
     },
     "data/ingest": {
       "branches": {
@@ -275,13 +527,77 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "i9e0001"
+          "sha": "i9e0001",
+          "spark": {
+            "frameworks": [
+              "data/etl-framework"
+            ],
+            "scala": [
+              "2.12"
+            ],
+            "scopes": [
+              "provided"
+            ],
+            "usages": [
+              {
+                "artifact": "org.apache.spark:spark-core_2.12",
+                "declared": "${spark.version}",
+                "framework": "data/etl-framework",
+                "pom": "pom.xml",
+                "resolved": "3.5.1",
+                "scope": "provided",
+                "status": "transitive",
+                "through": "com.acme.data:etl-core:0.9.3 (data/etl-framework)",
+                "via": "framework"
+              },
+              {
+                "artifact": "org.apache.spark:spark-sql_2.12",
+                "declared": "${spark.version}",
+                "framework": "data/etl-framework",
+                "pom": "pom.xml",
+                "resolved": "3.5.1",
+                "scope": "provided",
+                "status": "transitive",
+                "through": "com.acme.data:etl-core:0.9.3 (data/etl-framework)",
+                "via": "framework"
+              }
+            ],
+            "uses": "yes",
+            "version": "3.5.1",
+            "version_status": "transitive",
+            "versions": [
+              "3.5.1"
+            ],
+            "via": [
+              "framework"
+            ]
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "ingest",
       "project_id": 1020,
+      "spark": {
+        "branch": "main",
+        "frameworks": [
+          "data/etl-framework"
+        ],
+        "scala": [
+          "2.12"
+        ],
+        "uses": "yes",
+        "version": "3.5.1",
+        "version_status": "transitive",
+        "versions": {
+          "main": [
+            "3.5.1"
+          ]
+        },
+        "via": [
+          "framework"
+        ]
+      },
       "status": "active",
       "uses": {
         "data/etl-framework": {
@@ -315,6 +631,12 @@
                   "version": "1.0"
                 },
                 {
+                  "artifactId": "spark-core_2.11",
+                  "groupId": "org.apache.spark",
+                  "scope": "provided",
+                  "version": "2.4.8"
+                },
+                {
                   "artifactId": "commons-lang3",
                   "groupId": "org.apache.commons",
                   "version": "3.14.0"
@@ -326,13 +648,63 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "l9b0001"
+          "sha": "l9b0001",
+          "spark": {
+            "scala": [
+              "2.11"
+            ],
+            "scopes": [
+              "provided"
+            ],
+            "usages": [
+              {
+                "artifact": "org.apache.spark:spark-core_2.11",
+                "declared": "2.4.8",
+                "pom": "pom.xml",
+                "resolved": "2.4.8",
+                "scope": "provided",
+                "status": "resolved",
+                "via": "direct"
+              }
+            ],
+            "uses": "yes",
+            "version": "2.4.8",
+            "version_status": "resolved",
+            "versions": [
+              "2.4.8"
+            ],
+            "via": [
+              "direct"
+            ]
+          }
         }
       },
       "default_branch": "main",
       "kind": "adhoc",
+      "migration": {
+        "in_scope": false,
+        "reason": "decommissioned in Q1 2027",
+        "updated_at": "2026-11-19T09:30:00+01:00"
+      },
       "name": "legacy-batch",
       "project_id": 1023,
+      "spark": {
+        "branch": "main",
+        "scala": [
+          "2.11"
+        ],
+        "uses": "yes",
+        "version": "2.4.8",
+        "version_status": "resolved",
+        "versions": {
+          "main": [
+            "2.4.8"
+          ]
+        },
+        "via": [
+          "direct"
+        ]
+      },
       "status": "active",
       "web_url": "https://gitlab.example.com/data/legacy-batch"
     },
@@ -344,13 +716,19 @@
           "kind": "non-maven",
           "maven": false,
           "poms": [],
-          "sha": "n8b0001"
+          "sha": "n8b0001",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "non-maven",
       "name": "notebooks",
-      "project_id": 1025,
+      "project_id": 1027,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "web_url": "https://gitlab.example.com/data/notebooks"
     },
@@ -390,13 +768,73 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "r9p0001"
+          "sha": "r9p0001",
+          "spark": {
+            "frameworks": [
+              "data/etl-framework"
+            ],
+            "scala": [
+              "2.12"
+            ],
+            "scopes": [
+              "compile"
+            ],
+            "usages": [
+              {
+                "artifact": "org.apache.spark:spark-core_2.12",
+                "declared": null,
+                "framework": "data/etl-framework",
+                "pom": "pom.xml",
+                "reason": "com.acme.data:etl-core:1.0.0-SNAPSHOT is not in the crawl; crawled versions (0.9.1, 0.9.3) bring Spark",
+                "resolved": null,
+                "status": "unresolved",
+                "through": "com.acme.data:etl-core:1.0.0-SNAPSHOT",
+                "via": "framework"
+              },
+              {
+                "artifact": "org.apache.spark:spark-sql_2.12",
+                "declared": null,
+                "framework": "data/etl-framework",
+                "pom": "pom.xml",
+                "reason": "com.acme.data:etl-core:1.0.0-SNAPSHOT is not in the crawl; crawled versions (0.9.1, 0.9.3) bring Spark",
+                "resolved": null,
+                "status": "unresolved",
+                "through": "com.acme.data:etl-core:1.0.0-SNAPSHOT",
+                "via": "framework"
+              }
+            ],
+            "uses": "yes",
+            "version": null,
+            "version_status": "unresolved",
+            "versions": [],
+            "via": [
+              "framework"
+            ]
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "reporting",
       "project_id": 1022,
+      "spark": {
+        "branch": "main",
+        "frameworks": [
+          "data/etl-framework"
+        ],
+        "scala": [
+          "2.12"
+        ],
+        "uses": "yes",
+        "version": null,
+        "version_status": "unresolved",
+        "versions": {
+          "main": []
+        },
+        "via": [
+          "framework"
+        ]
+      },
       "status": "active",
       "uses": {
         "data/etl-framework": {
@@ -406,6 +844,198 @@
         }
       },
       "web_url": "https://gitlab.example.com/data/reporting"
+    },
+    "data/streaming-jobs": {
+      "branches": {
+        "feature/spark-3.5": {
+          "committed_at": "2026-11-18T09:30:00+01:00",
+          "default": false,
+          "framework_links": [],
+          "kind": "adhoc",
+          "maven": true,
+          "poms": [
+            {
+              "artifactId": "streaming-jobs",
+              "dependencies": [
+                {
+                  "artifactId": "spark-sql_2.12",
+                  "groupId": "org.apache.spark",
+                  "scope": "provided",
+                  "version": "${spark.version}"
+                },
+                {
+                  "artifactId": "spark-streaming_2.12",
+                  "groupId": "org.apache.spark",
+                  "scope": "provided",
+                  "version": "${spark.version}"
+                },
+                {
+                  "artifactId": "delta-spark_2.12",
+                  "groupId": "io.delta",
+                  "version": "3.1.0"
+                }
+              ],
+              "groupId": "com.acme.data",
+              "packaging": "jar",
+              "path": "pom.xml",
+              "properties": {
+                "spark.version": "3.5.1"
+              },
+              "version": "1.0.0"
+            }
+          ],
+          "sha": "s5j0002",
+          "spark": {
+            "scala": [
+              "2.12"
+            ],
+            "scopes": [
+              "provided"
+            ],
+            "signals": [
+              "io.delta:delta-spark_2.12:3.1.0 (pom.xml)"
+            ],
+            "usages": [
+              {
+                "artifact": "org.apache.spark:spark-sql_2.12",
+                "declared": "${spark.version}",
+                "pom": "pom.xml",
+                "resolved": "3.5.1",
+                "scope": "provided",
+                "status": "resolved",
+                "via": "direct"
+              },
+              {
+                "artifact": "org.apache.spark:spark-streaming_2.12",
+                "declared": "${spark.version}",
+                "pom": "pom.xml",
+                "resolved": "3.5.1",
+                "scope": "provided",
+                "status": "resolved",
+                "via": "direct"
+              }
+            ],
+            "uses": "yes",
+            "version": "3.5.1",
+            "version_status": "resolved",
+            "versions": [
+              "3.5.1"
+            ],
+            "via": [
+              "direct"
+            ]
+          }
+        },
+        "main": {
+          "committed_at": "2026-11-11T09:30:00+01:00",
+          "default": true,
+          "framework_links": [],
+          "kind": "adhoc",
+          "maven": true,
+          "poms": [
+            {
+              "artifactId": "streaming-jobs",
+              "dependencies": [
+                {
+                  "artifactId": "spark-sql_2.12",
+                  "groupId": "org.apache.spark",
+                  "scope": "provided",
+                  "version": "${spark.version}"
+                },
+                {
+                  "artifactId": "spark-streaming_2.12",
+                  "groupId": "org.apache.spark",
+                  "scope": "provided",
+                  "version": "${spark.version}"
+                },
+                {
+                  "artifactId": "delta-core_2.12",
+                  "groupId": "io.delta",
+                  "version": "2.4.0"
+                }
+              ],
+              "groupId": "com.acme.data",
+              "packaging": "jar",
+              "path": "pom.xml",
+              "properties": {
+                "spark.version": "3.4.1"
+              },
+              "version": "1.0.0"
+            }
+          ],
+          "sha": "s5j0001",
+          "spark": {
+            "scala": [
+              "2.12"
+            ],
+            "scopes": [
+              "provided"
+            ],
+            "signals": [
+              "io.delta:delta-core_2.12:2.4.0 (pom.xml)"
+            ],
+            "usages": [
+              {
+                "artifact": "org.apache.spark:spark-sql_2.12",
+                "declared": "${spark.version}",
+                "pom": "pom.xml",
+                "resolved": "3.4.1",
+                "scope": "provided",
+                "status": "resolved",
+                "via": "direct"
+              },
+              {
+                "artifact": "org.apache.spark:spark-streaming_2.12",
+                "declared": "${spark.version}",
+                "pom": "pom.xml",
+                "resolved": "3.4.1",
+                "scope": "provided",
+                "status": "resolved",
+                "via": "direct"
+              }
+            ],
+            "uses": "yes",
+            "version": "3.4.1",
+            "version_status": "resolved",
+            "versions": [
+              "3.4.1"
+            ],
+            "via": [
+              "direct"
+            ]
+          }
+        }
+      },
+      "default_branch": "main",
+      "kind": "adhoc",
+      "name": "streaming-jobs",
+      "project_id": 1024,
+      "spark": {
+        "branch": "main",
+        "scala": [
+          "2.12"
+        ],
+        "signals": [
+          "io.delta:delta-core_2.12",
+          "io.delta:delta-spark_2.12"
+        ],
+        "uses": "yes",
+        "version": "3.4.1",
+        "version_status": "resolved",
+        "versions": {
+          "feature/spark-3.5": [
+            "3.5.1"
+          ],
+          "main": [
+            "3.4.1"
+          ]
+        },
+        "via": [
+          "direct"
+        ]
+      },
+      "status": "active",
+      "web_url": "https://gitlab.example.com/data/streaming-jobs"
     },
     "data/warehouse-sync": {
       "branches": {
@@ -443,7 +1073,51 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "w4h0001"
+          "sha": "w4h0001",
+          "spark": {
+            "frameworks": [
+              "data/etl-framework"
+            ],
+            "scala": [
+              "2.12"
+            ],
+            "scopes": [
+              "provided"
+            ],
+            "usages": [
+              {
+                "artifact": "org.apache.spark:spark-core_2.12",
+                "declared": "${spark.version}",
+                "framework": "data/etl-framework",
+                "pom": "pom.xml",
+                "resolved": "3.3.2",
+                "scope": "provided",
+                "status": "transitive",
+                "through": "com.acme.data:etl-core:0.9.1 (data/etl-framework)",
+                "via": "framework"
+              },
+              {
+                "artifact": "org.apache.spark:spark-sql_2.12",
+                "declared": "${spark.version}",
+                "framework": "data/etl-framework",
+                "pom": "pom.xml",
+                "resolved": "3.3.2",
+                "scope": "provided",
+                "status": "transitive",
+                "through": "com.acme.data:etl-core:0.9.1 (data/etl-framework)",
+                "via": "framework"
+              }
+            ],
+            "uses": "yes",
+            "version": "3.3.2",
+            "version_status": "transitive",
+            "versions": [
+              "3.3.2"
+            ],
+            "via": [
+              "framework"
+            ]
+          }
         }
       },
       "default_branch": "main",
@@ -451,6 +1125,26 @@
       "kind": "linked",
       "name": "warehouse-sync",
       "project_id": 1021,
+      "spark": {
+        "branch": "main",
+        "frameworks": [
+          "data/etl-framework"
+        ],
+        "scala": [
+          "2.12"
+        ],
+        "uses": "yes",
+        "version": "3.3.2",
+        "version_status": "transitive",
+        "versions": {
+          "main": [
+            "3.3.2"
+          ]
+        },
+        "via": [
+          "framework"
+        ]
+      },
       "status": "active",
       "uses": {
         "data/etl-framework": {
@@ -489,6 +1183,11 @@
                   "artifactId": "acme-core",
                   "groupId": "com.acme.platform",
                   "version": "${acme.version}"
+                },
+                {
+                  "artifactId": "spark-cassandra-connector_2.12",
+                  "groupId": "com.datastax.spark",
+                  "version": "3.4.1"
                 }
               ],
               "groupId": "com.acme.apps",
@@ -497,13 +1196,25 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "f4a0d01"
+          "sha": "f4a0d01",
+          "spark": {
+            "signals": [
+              "com.datastax.spark:spark-cassandra-connector_2.12:3.4.1 (pom.xml)"
+            ],
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "fraud-scoring",
       "project_id": 1012,
+      "spark": {
+        "signals": [
+          "com.datastax.spark:spark-cassandra-connector_2.12"
+        ],
+        "uses": "no"
+      },
       "status": "active",
       "uses": {
         "platform/acme-framework": {
@@ -566,13 +1277,19 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "i7v0c01"
+          "sha": "i7v0c01",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "invoicing",
       "project_id": 1009,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "uses": {
         "platform/acme-framework": {
@@ -591,13 +1308,14 @@
           "framework_links": [
             {
               "artifact": "com.acme.platform:acme-core",
-              "declared": null,
+              "behind": true,
+              "declared": "${acme.version}",
               "framework": "platform/acme-framework",
               "framework_latest": "3.5.0",
+              "managed_by": "com.acme.platform:acme-parent:3.4.0",
               "pom": "pom.xml",
-              "reason": "no dependencyManagement entry in the crawled parent chain or BOMs; parent chain stops at com.acme.platform:acme-parent:3.4.0 (parent_version_not_in_crawl)",
-              "resolved": null,
-              "status": "unresolved",
+              "resolved": "3.4.0",
+              "status": "managed",
               "type": "dependency"
             },
             {
@@ -634,19 +1352,24 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "l3d6e01"
+          "sha": "l3d6e01",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "ledger",
       "project_id": 1008,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "uses": {
         "platform/acme-framework": {
           "main": [
-            "3.4.0",
-            "unresolved"
+            "3.4.0"
           ]
         }
       },
@@ -704,7 +1427,10 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "n0t1f02"
+          "sha": "n0t1f02",
+          "spark": {
+            "uses": "no"
+          }
         },
         "main": {
           "committed_at": "2026-11-05T09:30:00+01:00",
@@ -756,13 +1482,19 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "n0t1f01"
+          "sha": "n0t1f01",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "notifications",
       "project_id": 1011,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "uses": {
         "platform/acme-framework": {
@@ -818,7 +1550,10 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "o1d0001"
+          "sha": "o1d0001",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
@@ -837,13 +1572,14 @@
           "framework_links": [
             {
               "artifact": "com.acme.platform:acme-core",
-              "declared": null,
+              "behind": true,
+              "declared": "${acme.version}",
               "framework": "platform/acme-framework",
               "framework_latest": "3.5.0",
+              "managed_by": "com.acme.platform:acme-parent:3.4.0",
               "pom": "pom.xml",
-              "reason": "no dependencyManagement entry in the crawled parent chain or BOMs; parent chain stops at com.acme.platform:acme-parent:3.4.0 (parent_version_not_in_crawl)",
-              "resolved": null,
-              "status": "unresolved",
+              "resolved": "3.4.0",
+              "status": "managed",
               "type": "dependency"
             },
             {
@@ -880,7 +1616,10 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "p1a0002"
+          "sha": "p1a0002",
+          "spark": {
+            "uses": "no"
+          }
         },
         "main": {
           "committed_at": "2026-11-18T09:30:00+01:00",
@@ -948,19 +1687,24 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "p1a0001"
+          "sha": "p1a0001",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "payment-api",
       "project_id": 1007,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "uses": {
         "platform/acme-framework": {
           "feature/sca-v2": [
-            "3.4.0",
-            "unresolved"
+            "3.4.0"
           ],
           "main": [
             "3.5.0"
@@ -1049,13 +1793,19 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "r3f0d01"
+          "sha": "r3f0d01",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "refunds",
       "project_id": 1010,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "uses": {
         "platform/acme-framework": {
@@ -1162,7 +1912,10 @@
               "version": "3.6.0-SNAPSHOT"
             }
           ],
-          "sha": "a7d02b4"
+          "sha": "a7d02b4",
+          "spark": {
+            "uses": "no"
+          }
         },
         "main": {
           "committed_at": "2026-11-14T09:30:00+01:00",
@@ -1253,7 +2006,10 @@
               "version": "3.5.0"
             }
           ],
-          "sha": "a1f3c9e"
+          "sha": "a1f3c9e",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
@@ -1261,7 +2017,188 @@
       "latest_tag": "3.5.0",
       "name": "acme-framework",
       "project_id": 1001,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
+      "tags": {
+        "v3.3.0": {
+          "maven": true,
+          "poms": [
+            {
+              "artifactId": "acme-bom",
+              "dependencyManagement": [
+                {
+                  "artifactId": "acme-core",
+                  "groupId": "com.acme.platform",
+                  "version": "${acme.version}"
+                },
+                {
+                  "artifactId": "acme-web",
+                  "groupId": "com.acme.platform",
+                  "version": "${acme.version}"
+                }
+              ],
+              "groupId": "com.acme.platform",
+              "packaging": "pom",
+              "parent": {
+                "artifactId": "acme-parent",
+                "groupId": "com.acme.platform",
+                "version": "3.3.0"
+              },
+              "path": "acme-bom/pom.xml",
+              "version": "3.3.0"
+            },
+            {
+              "artifactId": "acme-core",
+              "groupId": "com.acme.platform",
+              "packaging": "jar",
+              "parent": {
+                "artifactId": "acme-parent",
+                "groupId": "com.acme.platform",
+                "version": "3.3.0"
+              },
+              "path": "acme-core/pom.xml",
+              "version": "3.3.0"
+            },
+            {
+              "artifactId": "acme-web",
+              "dependencies": [
+                {
+                  "artifactId": "acme-core",
+                  "groupId": "com.acme.platform"
+                }
+              ],
+              "groupId": "com.acme.platform",
+              "packaging": "jar",
+              "parent": {
+                "artifactId": "acme-parent",
+                "groupId": "com.acme.platform",
+                "version": "3.3.0"
+              },
+              "path": "acme-web/pom.xml",
+              "version": "3.3.0"
+            },
+            {
+              "artifactId": "acme-parent",
+              "dependencyManagement": [
+                {
+                  "artifactId": "acme-core",
+                  "groupId": "com.acme.platform",
+                  "version": "${acme.version}"
+                },
+                {
+                  "artifactId": "acme-web",
+                  "groupId": "com.acme.platform",
+                  "version": "${acme.version}"
+                }
+              ],
+              "groupId": "com.acme.platform",
+              "modules": [
+                "acme-bom",
+                "acme-core",
+                "acme-web"
+              ],
+              "packaging": "pom",
+              "path": "pom.xml",
+              "properties": {
+                "acme.version": "3.3.0"
+              },
+              "version": "3.3.0"
+            }
+          ],
+          "sha": "a330000",
+          "version": "3.3.0"
+        },
+        "v3.4.0": {
+          "maven": true,
+          "poms": [
+            {
+              "artifactId": "acme-bom",
+              "dependencyManagement": [
+                {
+                  "artifactId": "acme-core",
+                  "groupId": "com.acme.platform",
+                  "version": "${acme.version}"
+                },
+                {
+                  "artifactId": "acme-web",
+                  "groupId": "com.acme.platform",
+                  "version": "${acme.version}"
+                }
+              ],
+              "groupId": "com.acme.platform",
+              "packaging": "pom",
+              "parent": {
+                "artifactId": "acme-parent",
+                "groupId": "com.acme.platform",
+                "version": "3.4.0"
+              },
+              "path": "acme-bom/pom.xml",
+              "version": "3.4.0"
+            },
+            {
+              "artifactId": "acme-core",
+              "groupId": "com.acme.platform",
+              "packaging": "jar",
+              "parent": {
+                "artifactId": "acme-parent",
+                "groupId": "com.acme.platform",
+                "version": "3.4.0"
+              },
+              "path": "acme-core/pom.xml",
+              "version": "3.4.0"
+            },
+            {
+              "artifactId": "acme-web",
+              "dependencies": [
+                {
+                  "artifactId": "acme-core",
+                  "groupId": "com.acme.platform"
+                }
+              ],
+              "groupId": "com.acme.platform",
+              "packaging": "jar",
+              "parent": {
+                "artifactId": "acme-parent",
+                "groupId": "com.acme.platform",
+                "version": "3.4.0"
+              },
+              "path": "acme-web/pom.xml",
+              "version": "3.4.0"
+            },
+            {
+              "artifactId": "acme-parent",
+              "dependencyManagement": [
+                {
+                  "artifactId": "acme-core",
+                  "groupId": "com.acme.platform",
+                  "version": "${acme.version}"
+                },
+                {
+                  "artifactId": "acme-web",
+                  "groupId": "com.acme.platform",
+                  "version": "${acme.version}"
+                }
+              ],
+              "groupId": "com.acme.platform",
+              "modules": [
+                "acme-bom",
+                "acme-core",
+                "acme-web"
+              ],
+              "packaging": "pom",
+              "path": "pom.xml",
+              "properties": {
+                "acme.version": "3.4.0"
+              },
+              "version": "3.4.0"
+            }
+          ],
+          "sha": "a340000",
+          "version": "3.4.0"
+        }
+      },
       "web_url": "https://gitlab.example.com/platform/acme-framework"
     },
     "platform/build-framework": {
@@ -1281,7 +2218,10 @@
               "version": "1.8.0"
             }
           ],
-          "sha": "b9c1d77"
+          "sha": "b9c1d77",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
@@ -1289,7 +2229,26 @@
       "latest_tag": "1.8.0",
       "name": "build-framework",
       "project_id": 1003,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
+      "tags": {
+        "v1.7.0": {
+          "maven": true,
+          "poms": [
+            {
+              "artifactId": "acme-maven-plugin",
+              "groupId": "com.acme.build",
+              "packaging": "maven-plugin",
+              "path": "pom.xml",
+              "version": "1.7.0"
+            }
+          ],
+          "sha": "b170000",
+          "version": "1.7.0"
+        }
+      },
       "web_url": "https://gitlab.example.com/platform/build-framework"
     },
     "platform/corp-parent": {
@@ -1348,13 +2307,19 @@
               "version": "12"
             }
           ],
-          "sha": "c12aa00"
+          "sha": "c12aa00",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "corp-parent",
       "project_id": 1005,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "uses": {
         "platform/acme-framework": {
@@ -1378,13 +2343,19 @@
           "kind": "non-maven",
           "maven": false,
           "poms": [],
-          "sha": "d0c5000"
+          "sha": "d0c5000",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "non-maven",
       "name": "docs-site",
       "project_id": 1006,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "web_url": "https://gitlab.example.com/platform/docs-site"
     },
@@ -1440,7 +2411,10 @@
               "version": "2.2.1"
             }
           ],
-          "sha": "m42be10"
+          "sha": "m42be10",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
@@ -1448,7 +2422,62 @@
       "latest_tag": "2.2.1",
       "name": "messaging-framework",
       "project_id": 1002,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
+      "tags": {
+        "v2.1.0": {
+          "maven": true,
+          "poms": [
+            {
+              "artifactId": "messaging-starter",
+              "dependencies": [
+                {
+                  "artifactId": "acme-core",
+                  "groupId": "com.acme.platform"
+                }
+              ],
+              "groupId": "com.acme.messaging",
+              "packaging": "jar",
+              "parent": {
+                "artifactId": "acme-parent",
+                "groupId": "com.acme.platform",
+                "version": "3.4.0"
+              },
+              "path": "pom.xml",
+              "version": "2.1.0"
+            }
+          ],
+          "sha": "m210000",
+          "version": "2.1.0"
+        },
+        "v2.2.0": {
+          "maven": true,
+          "poms": [
+            {
+              "artifactId": "messaging-starter",
+              "dependencies": [
+                {
+                  "artifactId": "acme-core",
+                  "groupId": "com.acme.platform"
+                }
+              ],
+              "groupId": "com.acme.messaging",
+              "packaging": "jar",
+              "parent": {
+                "artifactId": "acme-parent",
+                "groupId": "com.acme.platform",
+                "version": "3.5.0"
+              },
+              "path": "pom.xml",
+              "version": "2.2.0"
+            }
+          ],
+          "sha": "m220000",
+          "version": "2.2.0"
+        }
+      },
       "uses": {
         "platform/acme-framework": {
           "main": [
@@ -1465,13 +2494,19 @@
           "default": true,
           "fetch_error": "500 Internal Server Error on repository/tree",
           "kind": "unknown",
-          "sha": "a9x0001"
+          "sha": "a9x0001",
+          "spark": {
+            "uses": "unknown"
+          }
         }
       },
       "default_branch": "main",
       "kind": "unknown",
       "name": "analytics-proxy",
       "project_id": 1998,
+      "spark": {
+        "uses": "unknown"
+      },
       "status": "active",
       "web_url": "https://gitlab.example.com/web/analytics-proxy"
     },
@@ -1541,13 +2576,19 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "c4e0001"
+          "sha": "c4e0001",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "checkout",
       "project_id": 1014,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "uses": {
         "platform/acme-framework": {
@@ -1572,13 +2613,19 @@
           "kind": "non-maven",
           "maven": false,
           "poms": [],
-          "sha": "c0m5001"
+          "sha": "c0m5001",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "non-maven",
       "name": "cms",
       "project_id": 1018,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "web_url": "https://gitlab.example.com/web/cms"
     },
@@ -1604,13 +2651,19 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "g4t0001"
+          "sha": "g4t0001",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "adhoc",
       "name": "gateway",
       "project_id": 1016,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "web_url": "https://gitlab.example.com/web/gateway"
     },
@@ -1622,13 +2675,19 @@
           "kind": "non-maven",
           "maven": false,
           "poms": [],
-          "sha": "l4n0001"
+          "sha": "l4n0001",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "non-maven",
       "name": "landing",
       "project_id": 1019,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "web_url": "https://gitlab.example.com/web/landing"
     },
@@ -1668,13 +2727,19 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "m3d0002"
+          "sha": "m3d0002",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "media-service",
       "project_id": 1017,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "uses": {
         "platform/acme-framework": {
@@ -1719,13 +2784,19 @@
               "version": "1.0.0"
             }
           ],
-          "sha": "s3a0001"
+          "sha": "s3a0001",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "search",
       "project_id": 1015,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "uses": {
         "platform/acme-framework": {
@@ -1757,13 +2828,14 @@
             },
             {
               "artifact": "com.acme.platform:acme-web",
-              "declared": null,
+              "behind": true,
+              "declared": "${acme.version}",
               "framework": "platform/acme-framework",
               "framework_latest": "3.5.0",
+              "managed_by": "com.acme.platform:acme-bom:3.4.0 (bom)",
               "pom": "storefront-ui/pom.xml",
-              "reason": "no dependencyManagement entry in the crawled parent chain or BOMs; BOMs not available in the crawl: com.acme.platform:acme-bom:3.4.0",
-              "resolved": null,
-              "status": "unresolved",
+              "resolved": "3.4.0",
+              "status": "managed",
               "type": "dependency"
             },
             {
@@ -1817,19 +2889,24 @@
               "version": "4.2.0"
             }
           ],
-          "sha": "s7f0001"
+          "sha": "s7f0001",
+          "spark": {
+            "uses": "no"
+          }
         }
       },
       "default_branch": "main",
       "kind": "linked",
       "name": "storefront",
       "project_id": 1013,
+      "spark": {
+        "uses": "no"
+      },
       "status": "active",
       "uses": {
         "platform/acme-framework": {
           "main": [
-            "3.4.0",
-            "unresolved"
+            "3.4.0"
           ]
         },
         "platform/build-framework": {
@@ -1848,8 +2925,7 @@
       "type": "branch_disagreement",
       "versions": {
         "feature/sca-v2": [
-          "3.4.0",
-          "unresolved"
+          "3.4.0"
         ],
         "main": [
           "3.5.0"
@@ -1888,33 +2964,6 @@
       "type": "inventory_error"
     },
     {
-      "available": [
-        "3.5.0",
-        "3.6.0-SNAPSHOT"
-      ],
-      "count": 1,
-      "detail": "parent coordinates are in the crawl but not at this version; inherited properties/management from it are not used",
-      "parent": "com.acme.platform:acme-parent:3.3.0",
-      "poms": [
-        "web/search@main:pom.xml"
-      ],
-      "type": "parent_version_not_in_crawl"
-    },
-    {
-      "available": [
-        "3.5.0",
-        "3.6.0-SNAPSHOT"
-      ],
-      "count": 2,
-      "detail": "parent coordinates are in the crawl but not at this version; inherited properties/management from it are not used",
-      "parent": "com.acme.platform:acme-parent:3.4.0",
-      "poms": [
-        "payments/ledger@main:pom.xml",
-        "payments/payment-api@feature/sca-v2:pom.xml"
-      ],
-      "type": "parent_version_not_in_crawl"
-    },
-    {
       "branch": "main",
       "detail": "ParseError: no element found: line 1, column 38",
       "pom": "pom.xml",
@@ -1942,6 +2991,46 @@
       "type": "snapshot_version"
     },
     {
+      "repo": "data/streaming-jobs",
+      "type": "spark_branch_disagreement",
+      "versions": {
+        "feature/spark-3.5": [
+          "3.5.1"
+        ],
+        "main": [
+          "3.4.1"
+        ]
+      }
+    },
+    {
+      "branch": "main",
+      "detail": [
+        "com.datastax.spark:spark-cassandra-connector_2.12:3.4.1 (pom.xml)"
+      ],
+      "repo": "payments/fraud-scoring",
+      "type": "spark_signal"
+    },
+    {
+      "branch": "main",
+      "detail": "pom.xml: org.apache.spark:spark-core_2.12 3.4.0 (framework com.acme.data:etl-core:0.9.3 (data/etl-framework)); pom.xml: org.apache.spark:spark-sql_2.12 3.5.1 (framework com.acme.data:etl-core:0.9.3 (data/etl-framework))",
+      "repo": "data/feature-store",
+      "type": "spark_version_conflict",
+      "versions": [
+        "3.4.0",
+        "3.5.1"
+      ]
+    },
+    {
+      "artifacts": [
+        "pom.xml: org.apache.spark:spark-core_2.12",
+        "pom.xml: org.apache.spark:spark-sql_2.12"
+      ],
+      "branch": "main",
+      "detail": "com.acme.data:etl-core:1.0.0-SNAPSHOT is not in the crawl; crawled versions (0.9.1, 0.9.3) bring Spark",
+      "repo": "data/reporting",
+      "type": "spark_version_unresolved"
+    },
+    {
       "count": 2,
       "detail": "parent not found in the crawl (external, e.g. Nexus)",
       "parent": "org.springframework.boot:spring-boot-starter-parent",
@@ -1956,42 +3045,12 @@
     },
     {
       "artifact": "com.acme.platform:acme-core",
-      "branch": "feature/sca-v2",
-      "declared": null,
-      "detail": "no dependencyManagement entry in the crawled parent chain or BOMs; parent chain stops at com.acme.platform:acme-parent:3.4.0 (parent_version_not_in_crawl)",
-      "link_type": "dependency",
-      "pom": "pom.xml",
-      "repo": "payments/payment-api",
-      "type": "unresolved_version"
-    },
-    {
-      "artifact": "com.acme.platform:acme-core",
       "branch": "main",
       "declared": "${acme.version}",
       "detail": "undefined properties: acme.version",
       "link_type": "dependency",
       "pom": "pom.xml",
       "repo": "payments/fraud-scoring",
-      "type": "unresolved_version"
-    },
-    {
-      "artifact": "com.acme.platform:acme-core",
-      "branch": "main",
-      "declared": null,
-      "detail": "no dependencyManagement entry in the crawled parent chain or BOMs; parent chain stops at com.acme.platform:acme-parent:3.4.0 (parent_version_not_in_crawl)",
-      "link_type": "dependency",
-      "pom": "pom.xml",
-      "repo": "payments/ledger",
-      "type": "unresolved_version"
-    },
-    {
-      "artifact": "com.acme.platform:acme-web",
-      "branch": "main",
-      "declared": null,
-      "detail": "no dependencyManagement entry in the crawled parent chain or BOMs; BOMs not available in the crawl: com.acme.platform:acme-bom:3.4.0",
-      "link_type": "dependency",
-      "pom": "storefront-ui/pom.xml",
-      "repo": "web/storefront",
       "type": "unresolved_version"
     },
     {

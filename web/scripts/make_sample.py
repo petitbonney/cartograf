@@ -1,13 +1,15 @@
 """Generate web/public/sample.json: a fictional cartography output for the web UI demo.
 
 Runs the real CLI (crawl + analysis) against an in-memory fake GitLab, twice, so
-the output also has a "gone" repo. All names are made up.
+the output also has a "gone" repo, and a repo taken out of the Spark migration
+between the runs (the second run keeps the flag). All names are made up.
 
     python web/scripts/make_sample.py        (from the repository root, with requirements.txt and requirements-dev.txt installed)
 """
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from datetime import datetime, timedelta, timezone
@@ -83,6 +85,16 @@ def messaging(v: str, acme_v: str) -> dict:
                            deps=("com.acme.platform:acme-core",))}
 
 
+def etl(v: str, spark: str) -> dict:
+    """A Spark framework: Spark is provided by the cluster, its version set by a property."""
+    return {"pom.xml": pom("etl-core", g="com.acme.data", v=v, props={"spark.version": spark},
+                           deps=(f"{SPARK}-core_2.12:${{spark.version}}:provided",
+                                 f"{SPARK}-sql_2.12:${{spark.version}}:provided"))}
+
+
+SPARK = "org.apache.spark:spark"
+
+
 def app(a: str, g: str = "com.acme.apps", v: str = "1.0.0", **kw) -> dict:
     return {"pom.xml": pom(a, g=g, v=v, **kw)}
 
@@ -95,24 +107,33 @@ ACME_PARENT = "com.acme.platform:acme-parent"
 def seed(gl: SampleGitLab, first_run: bool) -> None:
     pid = iter(range(1001, 2000))
 
-    def add(group, path, branches, pid_=None, **kw):
-        gl.add_project(group, pid_ or next(pid), path, branches, **kw)
+    def add(group, path, branches, pid_=None, **kw) -> int:
+        project_id = pid_ or next(pid)
+        gl.add_project(group, project_id, path, branches, **kw)
+        return project_id
 
-    # frameworks
-    add("platform", "platform/acme-framework", {
+    # frameworks, with older releases readable at their tags
+    acme_id = add("platform", "platform/acme-framework", {
         "main": ("a1f3c9e", ago(6), acme("3.5.0")),
         "develop": ("a7d02b4", ago(1), acme("3.6.0-SNAPSHOT")),
-    }, tags=["v3.3.0", "v3.4.0", "v3.5.0"])
-    add("platform", "platform/messaging-framework", {
+    }, tags=["v3.5.0"])
+    gl.add_tag(acme_id, "v3.3.0", "a330000", acme("3.3.0"))
+    gl.add_tag(acme_id, "v3.4.0", "a340000", acme("3.4.0"))
+    msg_id = add("platform", "platform/messaging-framework", {
         "main": ("m42be10", ago(12), messaging("2.2.1", "3.5.0")),
-    }, tags=["v2.1.0", "v2.2.0", "v2.2.1"])
-    add("platform", "platform/build-framework", {
+    }, tags=["v2.2.1"])
+    gl.add_tag(msg_id, "v2.1.0", "m210000", messaging("2.1.0", "3.4.0"))
+    gl.add_tag(msg_id, "v2.2.0", "m220000", messaging("2.2.0", "3.5.0"))
+    build_id = add("platform", "platform/build-framework", {
         "main": ("b9c1d77", ago(40), app("acme-maven-plugin", g="com.acme.build", v="1.8.0",
                                          packaging="maven-plugin")),
-    }, tags=["v1.7.0", "v1.8.0"])
-    add("data", "data/etl-framework", {
-        "main": ("e0a4f21", ago(3), app("etl-core", g="com.acme.data", v="0.9.3")),
-    }, tags=[])
+    }, tags=["v1.8.0"])
+    gl.add_tag(build_id, "v1.7.0", "b170000", app("acme-maven-plugin", g="com.acme.build", v="1.7.0",
+                                                  packaging="maven-plugin"))
+    etl_id = add("data", "data/etl-framework", {
+        "main": ("e0a4f21", ago(3), etl("0.9.3", "3.5.1")),
+    }, tags=["v0.9.3"])
+    gl.add_tag(etl_id, "v0.9.1", "e0a4091", etl("0.9.1", "3.3.2"))
 
     # a shared corporate parent (not a framework) that pulls frameworks in for its children
     add("platform", "platform/corp-parent", {
@@ -152,7 +173,8 @@ def seed(gl: SampleGitLab, first_run: bool) -> None:
     })
     add("payments", "payments/fraud-scoring", {
         "main": ("f4a0d01", ago(22), app("fraud-scoring",
-                                         deps=("com.acme.platform:acme-core:${acme.version}",))),
+                                         deps=("com.acme.platform:acme-core:${acme.version}",
+                                               "com.datastax.spark:spark-cassandra-connector_2.12:3.4.1"))),
     })
     if first_run:
         add("payments", "payments/old-gateway", {
@@ -205,7 +227,24 @@ def seed(gl: SampleGitLab, first_run: bool) -> None:
     add("data", "data/legacy-batch", {
         "main": ("l9b0001", ago(300), app("legacy-batch", g="com.acme.data",
                                           deps=("com.acme.legacy:old-framework-utils:1.0",
+                                                f"{SPARK}-core_2.11:2.4.8:provided",
                                                 "org.apache.commons:commons-lang3:3.14.0"))),
+    })
+    add("data", "data/streaming-jobs", {
+        "main": ("s5j0001", ago(9), app("streaming-jobs", g="com.acme.data", props={"spark.version": "3.4.1"},
+                                        deps=(f"{SPARK}-sql_2.12:${{spark.version}}:provided",
+                                              f"{SPARK}-streaming_2.12:${{spark.version}}:provided",
+                                              "io.delta:delta-core_2.12:2.4.0"))),
+        "feature/spark-3.5": ("s5j0002", ago(2), app("streaming-jobs", g="com.acme.data",
+                                                     props={"spark.version": "3.5.1"},
+                                                     deps=(f"{SPARK}-sql_2.12:${{spark.version}}:provided",
+                                                           f"{SPARK}-streaming_2.12:${{spark.version}}:provided",
+                                                           "io.delta:delta-spark_2.12:3.1.0"))),
+    })
+    add("data", "data/feature-store", {
+        "main": ("f5s0001", ago(16), app("feature-store", g="com.acme.data",
+                                         dm=(f"{SPARK}-core_2.12:3.4.0",),
+                                         deps=("com.acme.data:etl-core:0.9.3",))),
     })
     add("data", "data/broken-pom", {
         "main": ("b0k0001", ago(27), {"pom.xml": "<project><artifactId>oops</artifactId>"}),
@@ -231,7 +270,15 @@ def run(first_run: bool) -> None:
         raise SystemExit(rc)
 
 
+def take_out_of_migration(path: str, reason: str) -> None:
+    """What the web UI does when a repo is unchecked and the file downloaded."""
+    data = json.loads(OUT.read_text(encoding="utf-8"))
+    data["repos"][path]["migration"] = {"in_scope": False, "reason": reason, "updated_at": ago(1)}
+    OUT.write_text(json.dumps(data, sort_keys=True, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
     OUT.unlink(missing_ok=True)
     run(first_run=True)
+    take_out_of_migration("data/legacy-batch", "decommissioned in Q1 2027")
     run(first_run=False)

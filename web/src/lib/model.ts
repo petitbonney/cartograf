@@ -1,6 +1,6 @@
 // Derived, read-only views over a Cartography file. Built once per loaded file.
 
-import type { Cartography, Framework, FrameworkLink, Repo, ReviewItem } from './types'
+import type { Cartography, Framework, FrameworkLink, Repo, RepoSpark, ReviewItem, SparkUses } from './types'
 
 // -- link health ------------------------------------------------------------------
 
@@ -86,6 +86,11 @@ export interface RepoRow {
   /** worst health over the primary branch of every framework used */
   health: Health | null
   review: ReviewItem[]
+  spark: RepoSpark | null
+  /** gone repos count as not using Spark: they are out of any migration */
+  sparkUses: SparkUses
+  /** the effective Spark version, or why there is none ('conflict', 'unresolved'); null without Spark */
+  sparkKey: string | null
 }
 
 export interface Adoption {
@@ -130,7 +135,38 @@ export interface Model {
     behindRepos: number
     unresolvedRepos: number
     reviewItems: number
+    spark: Record<SparkUses, number>
   }
+}
+
+// -- Spark --------------------------------------------------------------------------
+
+export const SPARK_USES: Record<SparkUses, { label: string; hint: string }> = {
+  yes: { label: 'Uses Spark', hint: 'Spark reaches the repo directly, through a parent, a framework or a library' },
+  no: { label: 'No Spark', hint: 'no Spark artifact in the poms, their crawled parents, frameworks and libraries' },
+  unknown: { label: 'Unknown', hint: 'not read yet: the GitLab API failed and there are no earlier facts' },
+}
+
+export const SPARK_STATUS: Record<string, { label: string; hint: string }> = {
+  resolved: { label: 'declared', hint: 'version declared in the repo' },
+  managed: { label: 'managed', hint: 'version from the dependencyManagement of the repo, its parents or BOMs' },
+  transitive: { label: 'from framework', hint: 'version brought by a framework or library the repo depends on' },
+  unresolved: { label: 'unresolved', hint: 'the version could not be read from crawled data' },
+  conflict: { label: 'conflict', hint: 'several Spark versions on the same branch' },
+  range: { label: 'range', hint: 'declared as a version range' },
+  snapshot: { label: 'snapshot', hint: 'a -SNAPSHOT version' },
+}
+
+export const SPARK_VIA: Record<string, { label: string; hint: string }> = {
+  direct: { label: 'Direct', hint: 'declared in the repo’s own poms' },
+  framework: { label: 'Framework', hint: 'through a framework: its parent pom or one of its artifacts' },
+  parent: { label: 'Parent', hint: 'inherited from a parent pom in another repo that is not a framework' },
+  library: { label: 'Library', hint: 'through a crawled artifact from a repo that is not a framework' },
+}
+
+export function sparkKey(s: RepoSpark | null | undefined): string | null {
+  if (s?.uses !== 'yes') return null
+  return s.version ?? (s.version_status === 'conflict' ? 'conflict' : 'unresolved')
 }
 
 export const KIND_ORDER = ['framework', 'linked', 'adhoc', 'non-maven', 'unknown', 'gone'] as const
@@ -215,6 +251,28 @@ function buildCells(path: string, repo: Repo): UseCell[] {
 // -- review -----------------------------------------------------------------------
 
 export const REVIEW_INFO: Record<string, { title: string; description: string }> = {
+  spark_version_unresolved: {
+    title: 'Spark version unresolved',
+    description: 'The branch uses Spark, but the version of some Spark artifacts could not be read from crawled data.',
+  },
+  spark_version_conflict: {
+    title: 'Spark version conflict',
+    description: 'Several Spark versions on the same branch, e.g. the repo pins one and a framework brings another.',
+  },
+  spark_branch_disagreement: {
+    title: 'Spark differs between branches',
+    description: 'The default and the recent branch use different Spark versions: often an upgrade in progress.',
+  },
+  spark_signal: {
+    title: 'Spark-related library without Spark',
+    description:
+      'Delta, a Spark connector or another *-spark* library, but no Spark artifact was found. Check whether the repo belongs in the migration.',
+  },
+  framework_version_not_in_crawl: {
+    title: 'Framework version not in crawl',
+    description:
+      'Repos use these framework versions, but no branch or release tag with them was read. Their Spark version and managed versions stay unresolved.',
+  },
   unresolved_parent: {
     title: 'Unresolved parent',
     description:
@@ -341,7 +399,10 @@ export function buildModel(data: Cartography): Model {
         cells,
         health: worstHealth(cells.map((c) => c.health)),
         review: reviewByRepo.get(path) ?? [],
-      }
+        spark: gone ? null : (repo.spark ?? null),
+        sparkUses: gone ? 'no' : (repo.spark?.uses ?? 'unknown'),
+        sparkKey: gone ? null : sparkKey(repo.spark),
+      } satisfies RepoRow
     })
     .sort((a, b) => a.path.localeCompare(b.path))
   const repoByPath = new Map(repos.map((r) => [r.path, r]))
@@ -420,6 +481,11 @@ export function buildModel(data: Cartography): Model {
       behindRepos: active.filter((r) => r.cells.some((c) => c.health === 'behind')).length,
       unresolvedRepos: active.filter((r) => r.cells.some((c) => c.health === 'unresolved')).length,
       reviewItems: data.review.length,
+      spark: {
+        yes: active.filter((r) => r.sparkUses === 'yes').length,
+        no: active.filter((r) => r.sparkUses === 'no').length,
+        unknown: active.filter((r) => r.sparkUses === 'unknown').length,
+      },
     },
   }
 }
@@ -432,11 +498,25 @@ export interface RepoFilter {
   kind?: string
   framework?: string
   health?: string
+  /** 'yes' | 'no' | 'unknown'; empty or 'all' for every repo */
+  spark?: string
+  /** 'in' | 'out' of the migration (only repos where Spark is not ruled out) */
+  scope?: string
+  /** a Spark version, or 'conflict' / 'unresolved' */
+  sparkVersion?: string
 }
 
-export function filterRepos(rows: RepoRow[], f: RepoFilter): RepoRow[] {
+/** Repos that can be in the migration: Spark, or not known yet. */
+export function migratable(r: RepoRow): boolean {
+  return !r.gone && r.sparkUses !== 'no'
+}
+
+export function filterRepos(rows: RepoRow[], f: RepoFilter, inScope: (path: string) => boolean = () => true): RepoRow[] {
   const q = f.q?.trim().toLowerCase()
   return rows.filter((r) => {
+    if (f.spark && f.spark !== 'all' && r.sparkUses !== f.spark) return false
+    if (f.scope && (!migratable(r) || inScope(r.path) !== (f.scope === 'in'))) return false
+    if (f.sparkVersion && r.sparkKey !== f.sparkVersion) return false
     if (q && !r.path.toLowerCase().includes(q)) return false
     if (f.group && r.group !== f.group && !r.group.startsWith(f.group + '/')) return false
     if (f.kind && r.kind !== f.kind) return false

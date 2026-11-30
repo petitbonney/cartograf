@@ -40,6 +40,11 @@
     if (file) store.loadFile(file)
   }
 
+  // Scope changes only live in this page until they are downloaded.
+  function onBeforeUnload(e: BeforeUnloadEvent) {
+    if (store.pending) e.preventDefault()
+  }
+
   const title = $derived.by(() => {
     const s = router.section
     const name = router.rest ? router.rest : ''
@@ -49,7 +54,13 @@
 </script>
 
 <svelte:head><title>{store.model ? title : 'cartograf'}</title></svelte:head>
-<svelte:window ondragenter={onDragEnter} ondragover={onDragOver} ondragleave={onDragLeave} ondrop={onDrop} />
+<svelte:window
+  ondragenter={onDragEnter}
+  ondragover={onDragOver}
+  ondragleave={onDragLeave}
+  ondrop={onDrop}
+  onbeforeunload={onBeforeUnload}
+/>
 
 <Header />
 

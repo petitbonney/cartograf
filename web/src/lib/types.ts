@@ -35,6 +35,58 @@ export interface PomFacts extends PomCoords {
   [key: string]: unknown
 }
 
+export type SparkUses = 'yes' | 'no' | 'unknown'
+/** How the effective Spark version was found. */
+export type SparkVersionStatus = 'resolved' | 'managed' | 'transitive' | 'unresolved' | 'conflict' | 'range' | 'snapshot'
+
+export interface SparkUsage {
+  pom: string
+  artifact: string
+  /** direct | parent | framework | library */
+  via: string
+  declared: string | null
+  resolved: string | null
+  status: string
+  scope?: string
+  through?: string
+  framework?: string
+  managed_by?: string
+  reason?: string
+}
+
+export interface BranchSpark {
+  uses: SparkUses
+  via?: string[]
+  version?: string | null
+  version_status?: SparkVersionStatus | string
+  versions?: string[]
+  scala?: string[]
+  scopes?: string[]
+  frameworks?: string[]
+  usages?: SparkUsage[]
+  signals?: string[]
+}
+
+export interface RepoSpark {
+  uses: SparkUses
+  /** the branch `version` comes from: the default branch when it uses Spark */
+  branch?: string
+  version?: string | null
+  version_status?: SparkVersionStatus | string
+  via?: string[]
+  versions?: Record<string, string[]>
+  scala?: string[]
+  frameworks?: string[]
+  signals?: string[]
+}
+
+/** Set in the web UI; kept by the crawl. Absent means in scope. */
+export interface Migration {
+  in_scope: boolean
+  reason?: string
+  updated_at?: string
+}
+
 export interface Branch {
   sha?: string
   committed_at?: string
@@ -46,6 +98,7 @@ export interface Branch {
   fetch_error?: string
   /** set when the fetch failed: the facts come from this older commit */
   facts_sha?: string
+  spark?: BranchSpark
 }
 
 export interface Repo {
@@ -61,6 +114,10 @@ export interface Repo {
   branches?: Record<string, Branch>
   inventory_error?: string
   empty_repo?: boolean
+  spark?: RepoSpark
+  migration?: Migration
+  /** framework poms read at release tags */
+  tags?: Record<string, { sha?: string; version?: string; maven?: boolean; poms?: PomFacts[] }>
 }
 
 export interface Framework {
@@ -73,6 +130,10 @@ export interface Framework {
   latest?: string | null
   used_by?: string[]
   links_to?: string[]
+  /** framework version -> Spark versions it brings */
+  spark_versions?: Record<string, string[]>
+  /** versions repos use that no crawled branch or tag has */
+  versions_not_in_crawl?: string[]
 }
 
 export interface ReviewItem {
@@ -87,6 +148,7 @@ export interface LastRun {
   reused?: number
   fetch_errors?: number
   gone?: number
+  tags_fetched?: number
   missing_groups?: string[]
   api_requests?: number
 }

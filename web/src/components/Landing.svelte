@@ -10,10 +10,10 @@
 </script>
 
 <div class="page landing">
-  <h1>Map framework usage across your repositories</h1>
+  <h1>Draw the scope of your Spark migration</h1>
   <p class="lead">
-    Open the <code>cartography.json</code> written by cartograf to explore frameworks,
-    versions, outdated repositories and the review queue.
+    Open the <code>cartography.json</code> written by cartograf: see which repositories use Spark, directly or through a
+    framework, and at which version. Take repositories out of the migration, then download the updated file.
   </p>
 
   <button class="drop" onclick={() => input.click()}>

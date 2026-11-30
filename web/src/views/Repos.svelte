@@ -1,30 +1,74 @@
 <script lang="ts">
   import KindBadge from '../components/KindBadge.svelte'
+  import SparkChip from '../components/SparkChip.svelte'
   import VersionChip from '../components/VersionChip.svelte'
   import { fmtDate, fmtNum } from '../lib/format'
-  import { filterRepos, HEALTH, HEALTH_ORDER, KIND_INFO, KIND_ORDER, nameOf, type Model, type RepoRow } from '../lib/model'
+  import {
+    compareVersions,
+    filterRepos,
+    HEALTH,
+    HEALTH_ORDER,
+    KIND_INFO,
+    KIND_ORDER,
+    migratable,
+    nameOf,
+    SPARK_USES,
+    type Model,
+    type RepoRow,
+  } from '../lib/model'
   import { href, router } from '../lib/router.svelte'
+  import { store } from '../lib/store.svelte'
 
   let { model }: { model: Model } = $props()
 
+  // Only Spark repositories by default: the migration is about them.
   const filter = $derived({
     q: router.param('q'),
     group: router.param('group'),
     kind: router.param('kind'),
     framework: router.param('fw'),
     health: router.param('health'),
+    spark: router.param('spark') || 'yes',
+    scope: router.param('scope'),
+    sparkVersion: router.param('sv'),
   })
   const sort = $derived(router.param('sort') || 'name')
 
+  const sparkOrder = (r: RepoRow) => (r.sparkKey && r.spark?.version ? r.sparkKey : null)
   const sorters: Record<string, (a: RepoRow, b: RepoRow) => number> = {
     name: (a, b) => a.path.localeCompare(b.path),
     commit: (a, b) => (b.lastCommit ?? '').localeCompare(a.lastCommit ?? '') || a.path.localeCompare(b.path),
     review: (a, b) => b.review.length - a.review.length || a.path.localeCompare(b.path),
     health: (a, b) =>
       (b.health ? HEALTH[b.health].rank + 1 : 0) - (a.health ? HEALTH[a.health].rank + 1 : 0) || a.path.localeCompare(b.path),
+    // oldest Spark first: those are the biggest jumps; repos without a version last
+    spark: (a, b) => {
+      const va = sparkOrder(a)
+      const vb = sparkOrder(b)
+      if (va && vb) return compareVersions(va, vb) || a.path.localeCompare(b.path)
+      return (va ? 0 : 1) - (vb ? 0 : 1) || a.path.localeCompare(b.path)
+    },
   }
-  const rows = $derived(filterRepos(model.repos, filter).sort(sorters[sort] ?? sorters.name))
-  const active = $derived(Object.values(filter).some(Boolean))
+  const rows = $derived(
+    filterRepos(model.repos, filter, (p) => store.inScope(p)).sort(sorters[sort] ?? sorters.name),
+  )
+  const active = $derived(
+    Object.entries(filter).some(([k, v]) => (k === 'spark' ? v !== 'yes' : Boolean(v))),
+  )
+
+  // The header checkbox acts on the rows shown that can be in the migration.
+  const selectable = $derived(rows.filter(migratable))
+  const checkedCount = $derived(selectable.filter((r) => store.inScope(r.path)).length)
+  let all: HTMLInputElement | undefined = $state()
+  $effect(() => {
+    if (all) all.indeterminate = checkedCount > 0 && checkedCount < selectable.length
+  })
+  function toggleAll() {
+    store.setInScope(
+      selectable.map((r) => r.path),
+      checkedCount < selectable.length,
+    )
+  }
 
   // Typing in the search box updates the URL without adding history entries.
   function setQ(e: Event) {
@@ -44,12 +88,26 @@
   <div class="page-head">
     <div>
       <h1>Repositories</h1>
-      <p>{fmtNum(rows.length)} of {fmtNum(model.repos.length)} shown</p>
+      <p>
+        {fmtNum(rows.length)} of {fmtNum(model.repos.length)} shown
+        {#if selectable.length}· <strong>{fmtNum(checkedCount)}</strong> of {fmtNum(selectable.length)} in the migration{/if}
+      </p>
     </div>
   </div>
 
   <div class="filters">
     <input type="search" placeholder="Filter by path…" aria-label="Filter by path" value={filter.q} oninput={setQ} />
+    <select aria-label="Spark" value={filter.spark} onchange={(e) => router.setQuery({ spark: e.currentTarget.value === 'yes' ? undefined : e.currentTarget.value })}>
+      <option value="yes">Spark repositories ({model.totals.spark.yes})</option>
+      <option value="unknown">Spark unknown ({model.totals.spark.unknown})</option>
+      <option value="no">Without Spark ({model.totals.spark.no})</option>
+      <option value="all">All repositories</option>
+    </select>
+    <select aria-label="Migration scope" value={filter.scope} onchange={(e) => router.setQuery({ scope: e.currentTarget.value })}>
+      <option value="">In or out of the migration</option>
+      <option value="in">In the migration</option>
+      <option value="out">Out of the migration</option>
+    </select>
     <select aria-label="Group" value={filter.group} onchange={(e) => router.setQuery({ group: e.currentTarget.value })}>
       <option value="">All groups</option>
       {#each model.groups as g (g)}<option value={g}>{g}</option>{/each}
@@ -66,6 +124,11 @@
       <option value="">Any version health</option>
       {#each HEALTH_ORDER as h (h)}<option value={h}>{HEALTH[h].label}</option>{/each}
     </select>
+    {#if filter.sparkVersion}
+      <a class="btn ghost" href={href(['repos'], { ...Object.fromEntries(router.query.entries()), sv: undefined })} title="Remove this filter">
+        Spark <code>{filter.sparkVersion}</code> ✕
+      </a>
+    {/if}
     {#if active}
       <a class="btn ghost" href={href(['repos'], { sort: router.param('sort') })}>Clear filters</a>
     {/if}
@@ -75,8 +138,20 @@
     <table>
       <thead>
         <tr>
+          <th class="check" title="In the migration">
+            {#if selectable.length}
+              <input
+                bind:this={all}
+                type="checkbox"
+                aria-label="Put every repository shown in or out of the migration"
+                checked={checkedCount === selectable.length}
+                onchange={toggleAll}
+              />
+            {/if}
+          </th>
           {@render sortHeader('name', 'Repository')}
           <th>Kind</th>
+          {@render sortHeader('spark', 'Spark')}
           {@render sortHeader('health', 'Frameworks')}
           {@render sortHeader('commit', 'Last commit')}
           {@render sortHeader('review', 'Review', 'num')}
@@ -84,12 +159,37 @@
       </thead>
       <tbody>
         {#each rows as r (r.path)}
-          <tr>
+          {@const canMigrate = migratable(r)}
+          {@const inScope = canMigrate && store.inScope(r.path)}
+          {@const reason = store.migrationOf(r.path)?.reason}
+          <tr class:out={canMigrate && !inScope}>
+            <td class="check">
+              {#if canMigrate}
+                <input
+                  type="checkbox"
+                  aria-label="{r.name} in the migration"
+                  checked={inScope}
+                  onchange={(e) => store.setInScope([r.path], e.currentTarget.checked)}
+                />
+              {/if}
+            </td>
             <td>
               <a href={href(['repos', r.path])}><strong>{r.name}</strong></a>
               <div class="muted small">{r.group}</div>
+              {#if canMigrate && !inScope}
+                <div class="small out-note">Out of the migration{reason ? `: ${reason}` : ''}</div>
+              {/if}
             </td>
             <td><KindBadge kind={r.kind} /></td>
+            <td>
+              {#if r.spark?.uses === 'yes'}
+                <SparkChip spark={r.spark} />
+              {:else if r.sparkUses === 'unknown'}
+                <span class="pill" title={SPARK_USES.unknown.hint}>unknown</span>
+              {:else}
+                <span class="muted">—</span>
+              {/if}
+            </td>
             <td>
               <div class="chips">
                 {#each r.cells.filter((c) => !filter.framework || c.framework === filter.framework) as c (c.framework)}
@@ -105,7 +205,7 @@
             </td>
           </tr>
         {:else}
-          <tr><td colspan="5" class="empty">No repository matches these filters.</td></tr>
+          <tr><td colspan="7" class="empty">No repository matches these filters.</td></tr>
         {/each}
       </tbody>
     </table>
@@ -120,5 +220,23 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
+  }
+  .check {
+    width: 28px;
+    padding-right: 0;
+  }
+  .check input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    vertical-align: middle;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  tr.out td:not(.check) {
+    opacity: 0.55;
+  }
+  .out-note {
+    color: var(--ink-2);
   }
 </style>

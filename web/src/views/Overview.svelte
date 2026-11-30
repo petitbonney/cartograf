@@ -4,8 +4,21 @@
   import SegmentedBar from '../components/SegmentedBar.svelte'
   import StatTile from '../components/StatTile.svelte'
   import { fmtDateTime, fmtNum, hostOf, plural } from '../lib/format'
-  import { HEALTH, HEALTH_ORDER, KIND_INFO, KIND_ORDER, REVIEW_INFO, reviewTitle, safeUrl, type Model } from '../lib/model'
+  import {
+    compareVersions,
+    HEALTH,
+    HEALTH_ORDER,
+    KIND_INFO,
+    KIND_ORDER,
+    migratable,
+    REVIEW_INFO,
+    reviewTitle,
+    safeUrl,
+    SPARK_VIA,
+    type Model,
+  } from '../lib/model'
   import { href } from '../lib/router.svelte'
+  import { store } from '../lib/store.svelte'
 
   let { model }: { model: Model } = $props()
 
@@ -23,6 +36,28 @@
       href: href(['repos'], { kind: k }),
     })),
   )
+  // -- Spark migration scope (follows the scope changes made in this page)
+  const sparkRows = $derived(model.repos.filter((r) => r.sparkUses === 'yes'))
+  const inScope = $derived(sparkRows.filter((r) => store.inScope(r.path)))
+  const outCount = $derived(model.repos.filter((r) => migratable(r) && !store.inScope(r.path)).length)
+  const sparkVersions = $derived.by(() => {
+    const m = new Map<string, number>()
+    for (const r of inScope) m.set(r.sparkKey!, (m.get(r.sparkKey!) ?? 0) + 1)
+    const special = (k: string) => k === 'conflict' || k === 'unresolved'
+    return [...m.entries()]
+      .map(([key, n]) => ({ key, n }))
+      .sort((a, b) => Number(special(a.key)) - Number(special(b.key)) || compareVersions(a.key, b.key))
+  })
+  const maxVersion = $derived(Math.max(1, ...sparkVersions.map((v) => v.n)))
+  const viaParts = $derived(
+    Object.keys(SPARK_VIA).map((v, i) => ({
+      key: v,
+      label: SPARK_VIA[v].label,
+      value: inScope.filter((r) => r.spark?.via?.includes(v)).length,
+      color: `var(--series-${i + 1})`,
+    })),
+  )
+
   const healthColor = { current: 'var(--good)', behind: 'var(--warning)', unresolved: 'var(--critical)', unknown: 'var(--muted)' }
 </script>
 
@@ -38,6 +73,49 @@
       </p>
     </div>
   </div>
+
+  <section class="card spark">
+    <header>
+      <h2>Spark migration scope</h2>
+      <a href="#/repos">Choose repositories →</a>
+    </header>
+    <div class="tiles">
+      <StatTile label="Use Spark" value={t.spark.yes} sub="active repositories" href="#/repos" />
+      <StatTile label="In the migration" value={inScope.length} sub="Spark repositories" href={href(['repos'], { scope: 'in' })} />
+      <StatTile label="Out of the migration" value={outCount} sub={store.pending ? `${store.pending} unsaved change(s)` : 'taken out by hand'} href={href(['repos'], { spark: 'all', scope: 'out' })} />
+      <StatTile label="Spark unknown" value={t.spark.unknown} sub="not read yet" href={href(['repos'], { spark: 'unknown' })} />
+    </div>
+    {#if inScope.length}
+      <div class="grid cols-2 spark-detail">
+        <div>
+          <h3>Spark versions in the migration</h3>
+          <ul class="plain bars">
+            {#each sparkVersions as v (v.key)}
+              <li>
+                <a href={href(['repos'], { scope: 'in', sv: v.key })} class:special={v.key === 'conflict' || v.key === 'unresolved'}>
+                  <code>{v.key}</code>
+                </a>
+                <span class="bar" style:width="{(v.n / maxVersion) * 100}%"></span>
+                <span class="num secondary">{fmtNum(v.n)}</span>
+              </li>
+            {/each}
+          </ul>
+        </div>
+        <div>
+          <h3>How Spark comes in</h3>
+          <p class="muted small">Repositories in the migration; one can have several.</p>
+          <ul class="plain via">
+            {#each viaParts as p (p.key)}
+              <li title={SPARK_VIA[p.key].hint}>
+                <span class="sw" style:background={p.color}></span>{p.label}
+                <span class="num secondary">{fmtNum(p.value)}</span>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      </div>
+    {/if}
+  </section>
 
   <section class="tiles">
     <StatTile label="Active repositories" value={t.active} sub={t.gone ? `${fmtNum(t.gone)} gone` : ''} href="#/repos" />
@@ -149,6 +227,52 @@
   .page > section,
   .page > .grid {
     margin-bottom: 16px;
+  }
+  .spark .tiles {
+    margin-top: 4px;
+  }
+  .spark-detail {
+    margin-top: 16px;
+  }
+  h3 {
+    font-size: 13.5px;
+    margin: 0 0 8px;
+  }
+  .small {
+    font-size: 12.5px;
+    margin: -4px 0 8px;
+  }
+  .bars li {
+    display: grid;
+    grid-template-columns: 110px 1fr 40px;
+    align-items: center;
+    gap: 10px;
+    padding: 3px 0;
+    font-size: 13px;
+  }
+  .bars .bar {
+    height: 8px;
+    min-width: 4px;
+    border-radius: 999px;
+    background: var(--accent);
+  }
+  .bars a.special code {
+    color: var(--critical-ink);
+  }
+  .via li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+    font-size: 13px;
+  }
+  .via .num {
+    margin-left: auto;
+  }
+  .sw {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
   }
   .tiles {
     display: grid;

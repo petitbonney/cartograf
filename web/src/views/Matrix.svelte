@@ -4,11 +4,18 @@
   import { fmtNum } from '../lib/format'
   import { filterRepos, HEALTH, HEALTH_ORDER, type Model, type RepoRow } from '../lib/model'
   import { href, router } from '../lib/router.svelte'
+  import { store } from '../lib/store.svelte'
 
   let { model }: { model: Model } = $props()
 
-  const filter = $derived({ q: router.param('q'), group: router.param('group'), health: router.param('health') })
-  const rows = $derived(filterRepos(model.repos, filter).filter((r) => r.cells.length > 0))
+  const filter = $derived({
+    q: router.param('q'),
+    group: router.param('group'),
+    health: router.param('health'),
+    spark: router.param('spark') || 'yes',
+    scope: router.param('scope'),
+  })
+  const rows = $derived(filterRepos(model.repos, filter, (p) => store.inScope(p)).filter((r) => r.cells.length > 0))
   const byGroup = $derived.by(() => {
     const m = new Map<string, RepoRow[]>()
     for (const r of rows) m.set(r.group, [...(m.get(r.group) ?? []), r])
@@ -36,6 +43,17 @@
       value={filter.q}
       oninput={(e) => router.setQuery({ q: e.currentTarget.value })}
     />
+    <select aria-label="Spark" value={filter.spark} onchange={(e) => router.setQuery({ spark: e.currentTarget.value === 'yes' ? undefined : e.currentTarget.value })}>
+      <option value="yes">Spark repositories</option>
+      <option value="unknown">Spark unknown</option>
+      <option value="no">Without Spark</option>
+      <option value="all">All repositories</option>
+    </select>
+    <select aria-label="Migration scope" value={filter.scope} onchange={(e) => router.setQuery({ scope: e.currentTarget.value })}>
+      <option value="">In or out of the migration</option>
+      <option value="in">In the migration</option>
+      <option value="out">Out of the migration</option>
+    </select>
     <select aria-label="Group" value={filter.group} onchange={(e) => router.setQuery({ group: e.currentTarget.value })}>
       <option value="">All groups</option>
       {#each model.groups as g (g)}<option value={g}>{g}</option>{/each}

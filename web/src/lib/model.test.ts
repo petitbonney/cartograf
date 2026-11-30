@@ -93,8 +93,9 @@ describe('buildModel on the sample', () => {
     const store = model.repoByPath.get('web/storefront')!
     const acme = store.cells.find((c) => c.framework === 'platform/acme-framework')!
     expect(acme.links.map((l) => l.type).sort()).toEqual(['dependency', 'inherited'])
-    expect(acme.health).toBe('unresolved')
-    expect(store.health).toBe('unresolved')
+    // the corporate parent imports acme-bom 3.4.0, read at its release tag: one version behind
+    expect(acme.health).toBe('behind')
+    expect(store.health).toBe('behind')
   })
 
   it('builds framework adoption, latest first and unresolved last, without gone repos', () => {
@@ -109,7 +110,7 @@ describe('buildModel on the sample', () => {
 
   it('attaches review items to repos, including grouped pom locators', () => {
     expect(model.repoByPath.get('web/gateway')!.review.map((r) => r.type)).toEqual(['unresolved_parent'])
-    expect(model.reviewGroups[0].type).toBe('unresolved_parent')
+    expect(model.reviewGroups[0].type).toBe('spark_version_unresolved') // Spark items first
   })
 
   it('marks gone repos and gives them no usage', () => {
@@ -119,7 +120,36 @@ describe('buildModel on the sample', () => {
   })
 })
 
+describe('Spark', () => {
+  it('reads repo Spark summaries and counts', () => {
+    expect(model.totals.spark).toEqual({ yes: 7, no: 20, unknown: 1 })
+    const ingest = model.repoByPath.get('data/ingest')!
+    expect(ingest.sparkUses).toBe('yes')
+    expect(ingest.sparkKey).toBe('3.5.1')
+    expect(ingest.spark?.via).toEqual(['framework'])
+    expect(model.repoByPath.get('data/feature-store')!.sparkKey).toBe('conflict')
+    expect(model.repoByPath.get('data/reporting')!.sparkKey).toBe('unresolved')
+    expect(model.repoByPath.get('payments/fraud-scoring')!.sparkKey).toBeNull()
+    expect(model.repoByPath.get('payments/old-gateway')!.sparkUses).toBe('no') // gone
+  })
+
+  it('keeps a migration flag carried over by the crawl', () => {
+    expect(model.data.repos['data/legacy-batch'].migration).toMatchObject({ in_scope: false })
+  })
+})
+
 describe('filterRepos', () => {
+  it('filters on Spark use, version and migration scope', () => {
+    const inScope = (p: string) => model.data.repos[p]?.migration?.in_scope !== false
+    const paths = (f: Parameters<typeof filterRepos>[1]) => filterRepos(model.repos, f, inScope).map((r) => r.path)
+    expect(paths({ spark: 'yes' })).toHaveLength(7)
+    expect(paths({ spark: 'unknown' })).toEqual(['web/analytics-proxy'])
+    expect(paths({ spark: 'yes', scope: 'out' })).toEqual(['data/legacy-batch'])
+    expect(paths({ spark: 'yes', scope: 'in' })).toHaveLength(6)
+    expect(paths({ scope: 'out', spark: 'all' })).toEqual(['data/legacy-batch']) // repos without Spark are never in or out
+    expect(paths({ sparkVersion: '3.5.1' })).toEqual(['data/etl-framework', 'data/ingest'])
+  })
+
   it('filters by text, group, kind, framework and health', () => {
     const paths = (f: Parameters<typeof filterRepos>[1]) => filterRepos(model.repos, f).map((r) => r.path)
     expect(paths({ q: 'LEDG' })).toEqual(['payments/ledger'])

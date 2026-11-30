@@ -53,6 +53,22 @@
           <dt>Status</dt>
           <dd>{fw.fw.status ?? 'active'}</dd>
         </dl>
+        {#if fw.fw.spark_versions || fw.fw.versions_not_in_crawl?.length}
+          <h3 class="sub">Spark by framework version</h3>
+          <dl class="facts">
+            {#each Object.entries(fw.fw.spark_versions ?? {}) as [v, sv] (v)}
+              <dt><code>{v}</code></dt>
+              <dd>Spark <code>{sv.join(', ')}</code></dd>
+            {/each}
+            {#if fw.fw.versions_not_in_crawl?.length}
+              <dt>Not read</dt>
+              <dd>
+                {#each fw.fw.versions_not_in_crawl as v, i (v)}{i ? ', ' : ''}<code>{v}</code>{/each}
+                <span class="muted">· used, but no branch or release tag with this version was read</span>
+              </dd>
+            {/if}
+          </dl>
+        {/if}
       </section>
 
       <section class="card">

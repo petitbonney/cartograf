@@ -47,6 +47,19 @@
       {/if}
       <input bind:this={input} type="file" accept=".json,application/json" hidden onchange={onPick} />
       <button class="btn" onclick={() => input.click()}>Open file…</button>
+      {#if store.model}
+        <button
+          class="btn"
+          class:primary={store.pending > 0}
+          onclick={() => store.download()}
+          title={store.pending
+            ? 'Download the file with your migration scope changes (named with the date and time)'
+            : 'Download the file (named with the date and time)'}
+        >
+          Download JSON
+          {#if store.pending}<span class="unsaved">{store.pending} unsaved</span>{/if}
+        </button>
+      {/if}
     </div>
   </div>
 </header>
@@ -123,7 +136,14 @@
     font-size: 12.5px;
     white-space: nowrap;
   }
-  @media (max-width: 900px) {
+  .unsaved {
+    font-size: 11.5px;
+    line-height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+  }
+  @media (max-width: 1180px) {
     .source {
       display: none;
     }

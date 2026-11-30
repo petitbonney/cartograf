@@ -2,10 +2,12 @@
   import HealthBadge from '../components/HealthBadge.svelte'
   import KindBadge from '../components/KindBadge.svelte'
   import ReviewItemCard from '../components/ReviewItemCard.svelte'
+  import SparkChip from '../components/SparkChip.svelte'
   import VersionChip from '../components/VersionChip.svelte'
   import { fmtDate, fmtDateTime, plural, shortSha } from '../lib/format'
-  import { blobUrl, linkHealth, nameOf, treeUrl, type Model } from '../lib/model'
+  import { blobUrl, linkHealth, migratable, nameOf, SPARK_STATUS, SPARK_USES, SPARK_VIA, treeUrl, type Model } from '../lib/model'
   import { href } from '../lib/router.svelte'
+  import { store } from '../lib/store.svelte'
   import type { PomCoords } from '../lib/types'
 
   let { model, path }: { model: Model; path: string } = $props()
@@ -51,6 +53,71 @@
       </p>
     {/if}
     {#if repo.empty_repo}<p class="notice">Empty repository: no branch.</p>{/if}
+
+    {@const spark = row.spark}
+    {@const canMigrate = migratable(row)}
+    {@const migration = store.migrationOf(path)}
+    {@const inScope = canMigrate && store.inScope(path)}
+    <section class="card spark" class:out={canMigrate && !inScope}>
+      <header>
+        <h2>Spark migration</h2>
+        {#if canMigrate}
+          <label class="toggle">
+            <input type="checkbox" checked={inScope} onchange={(e) => store.setInScope([path], e.currentTarget.checked)} />
+            In the migration
+          </label>
+        {/if}
+      </header>
+      {#if canMigrate && !inScope}
+        <label class="reason-field">
+          <span class="secondary">Why it is out (optional)</span>
+          <input
+            type="text"
+            placeholder="e.g. decommissioned, next wave, already migrated"
+            value={migration?.reason ?? ''}
+            onchange={(e) => store.setReason(path, e.currentTarget.value)}
+          />
+          {#if migration?.updated_at}<span class="muted small">since {fmtDateTime(migration.updated_at)}</span>{/if}
+        </label>
+      {/if}
+      <dl class="facts">
+        <dt>Spark</dt>
+        <dd title={SPARK_USES[row.sparkUses].hint}>
+          {SPARK_USES[row.sparkUses].label}
+          {#if !canMigrate && !row.gone}<span class="muted">· not part of the migration</span>{/if}
+        </dd>
+        {#if spark?.uses === 'yes'}
+          <dt>Version</dt>
+          <dd class="row">
+            <SparkChip {spark} />
+            <span class="secondary">
+              {SPARK_STATUS[spark.version_status ?? 'unresolved']?.hint ?? spark.version_status}{spark.branch ? ` · ${spark.branch}` : ''}
+            </span>
+          </dd>
+          {#if Object.keys(spark.versions ?? {}).length > 1}
+            <dt>Per branch</dt>
+            <dd>
+              {#each Object.entries(spark.versions ?? {}) as [b, vs] (b)}
+                <div><span class="secondary">{b}:</span> <code>{vs.join(', ') || 'unresolved'}</code></div>
+              {/each}
+            </dd>
+          {/if}
+          <dt>Comes in</dt>
+          <dd>{(spark.via ?? []).map((v) => SPARK_VIA[v]?.label ?? v).join(', ')}</dd>
+          {#if spark.frameworks?.length}
+            <dt>Through</dt>
+            <dd>
+              {#each spark.frameworks as f, i (f)}{i ? ', ' : ''}<a href={href(['frameworks', f])}>{nameOf(f)}</a>{/each}
+            </dd>
+          {/if}
+          {#if spark.scala?.length}<dt>Scala</dt><dd><code>{spark.scala.join(', ')}</code></dd>{/if}
+        {/if}
+        {#if spark?.signals?.length}
+          <dt>Related libraries</dt>
+          <dd>{#each spark.signals as sig, i (sig)}{i ? ', ' : ''}<code>{sig}</code>{/each}</dd>
+        {/if}
+      </dl>
+    </section>
 
     <div class="grid cols-2 top">
       <section class="card">
@@ -165,6 +232,52 @@
           <p class="muted">No pom.xml on this branch.</p>
         {/if}
 
+        {#if b.spark?.usages?.length}
+          <h3 class="sub-h">Spark on this branch</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Artifact</th>
+                  <th>Pom</th>
+                  <th>Comes in</th>
+                  <th>Declared</th>
+                  <th>Resolved</th>
+                  <th>Scope</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each b.spark.usages as u, i (i)}
+                  <tr>
+                    <td><code>{u.artifact.replace('org.apache.spark:', '')}</code></td>
+                    <td>
+                      {#if b.sha && row.webUrl}
+                        <a href={blobUrl(row.webUrl, b.sha, u.pom)} target="_blank" rel="noreferrer"><code>{u.pom}</code></a>
+                      {:else}<code>{u.pom}</code>{/if}
+                    </td>
+                    <td class="nowrap" title={SPARK_VIA[u.via]?.hint}>{SPARK_VIA[u.via]?.label ?? u.via}</td>
+                    <td><code>{u.declared ?? '—'}</code></td>
+                    <td>
+                      <code>{u.resolved ?? '—'}</code>
+                      <span class="muted small">{SPARK_STATUS[u.status]?.label ?? u.status}</span>
+                    </td>
+                    <td class="secondary">{u.scope ?? 'compile'}</td>
+                  </tr>
+                  {#if u.through || u.managed_by || u.reason}
+                    <tr class="note">
+                      <td colspan="6" class="secondary small">
+                        {#if u.through}<span class="part">through <code>{u.through}</code></span>{/if}
+                        {#if u.managed_by}<span class="part">managed by <code>{u.managed_by}</code></span>{/if}
+                        {#if u.reason}<span class="part reason">{u.reason}</span>{/if}
+                      </td>
+                    </tr>
+                  {/if}
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+
         {#if b.poms?.length}
           <details>
             <summary>{plural(b.poms.length, 'pom')} parsed</summary>
@@ -199,6 +312,57 @@
   }
   .top {
     margin-bottom: 16px;
+  }
+  .spark {
+    margin-bottom: 16px;
+    border-left: 3px solid var(--accent);
+  }
+  .spark.out {
+    border-left-color: var(--series-gray);
+  }
+  .spark header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .toggle input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .reason-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-bottom: 12px;
+  }
+  .reason-field input {
+    font: inherit;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    min-height: 34px;
+    flex: 1 1 280px;
+  }
+  .part + .part::before {
+    content: ' · ';
+    color: var(--muted);
+  }
+  .sub-h {
+    margin: 16px 0 8px;
+    font-size: 14px;
   }
   .chips {
     display: flex;
