@@ -1,4 +1,5 @@
 import { applyScopeEdits, downloadName, isoLocal, saveText, serialize, type ScopeEdits } from './download'
+import { History } from './history'
 import { buildModel, type Model } from './model'
 import { parseCartography } from './parse'
 import { sameScope, scopeChanges } from './scope'
@@ -31,6 +32,10 @@ class DataStore {
   loading = $state(false)
   /** Migration scope changes made in this page and not downloaded yet, by repo path. */
   edits = $state<ScopeEdits>({})
+  /** What the last undo or redo did, shown for a moment. */
+  notice = $state<string | null>(null)
+  private history = new History<ScopeEdits>()
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined
 
   get pending(): number {
     return Object.keys(this.edits).length
@@ -41,7 +46,14 @@ class DataStore {
     this.model = buildModel(data)
     this.source = source
     this.error = null
+    this.resetEdits()
+  }
+
+  /** Edits are relative to the loaded file: a new file starts a new history. */
+  private resetEdits() {
     this.edits = {}
+    this.history.clear()
+    this.notice = null
   }
 
   /** Loading another file drops unsaved scope changes: ask first. */
@@ -66,7 +78,10 @@ class DataStore {
   setInScope(paths: string[], inScope: boolean) {
     if (!this.model) return
     const changes = scopeChanges(this.model, (p) => this.migrationOf(p), paths, inScope, isoLocal(new Date()))
-    for (const [path, next] of Object.entries(changes)) this.record(path, next)
+    const what = paths.length === 1 ? paths[0].split('/').pop() : `${paths.length} repositories`
+    this.change(inScope ? `Put ${what} back in the migration` : `Took ${what} out of the migration`, () => {
+      for (const [path, next] of Object.entries(changes)) this.record(path, next)
+    })
   }
 
   /** Giving a reason makes it the repo's own decision: it no longer follows its framework back in. */
@@ -76,7 +91,34 @@ class DataStore {
     const r = reason.trim()
     if (r === (current.reason ?? '')) return
     const { reason: _old, framework: _fw, ...rest } = current
-    this.record(path, { ...rest, ...(r ? { reason: r } : {}), updated_at: isoLocal(new Date()) })
+    this.change(`Changed the reason for ${path.split('/').pop()}`, () =>
+      this.record(path, { ...rest, ...(r ? { reason: r } : {}), updated_at: isoLocal(new Date()) }),
+    )
+  }
+
+  /** Run a scope change as one undo step, if it changed anything. */
+  private change(label: string, apply: () => void) {
+    const before = $state.snapshot(this.edits)
+    apply()
+    if (JSON.stringify(before) !== JSON.stringify($state.snapshot(this.edits))) this.history.push(label, before)
+  }
+
+  undo() {
+    const step = this.history.undo($state.snapshot(this.edits))
+    this.show(step ? `Undone: ${step.label}` : 'Nothing to undo')
+    if (step) this.edits = step.value
+  }
+
+  redo() {
+    const step = this.history.redo($state.snapshot(this.edits))
+    this.show(step ? `Redone: ${step.label}` : 'Nothing to redo')
+    if (step) this.edits = step.value
+  }
+
+  private show(text: string) {
+    this.notice = text
+    clearTimeout(this.noticeTimer)
+    this.noticeTimer = setTimeout(() => (this.notice = null), 4000)
   }
 
   private record(path: string, next: Migration | null) {
@@ -93,7 +135,7 @@ class DataStore {
     saveText(serialize(data), name)
     this.model = buildModel(data)
     this.source = name
-    this.edits = {}
+    this.resetEdits()
   }
 
   async loadFile(file: File) {
@@ -146,7 +188,7 @@ class DataStore {
 
   close() {
     if (!this.canReplace()) return
-    this.edits = {}
+    this.resetEdits()
     this.model = null
     this.source = null
     this.error = null

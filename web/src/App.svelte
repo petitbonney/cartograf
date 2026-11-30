@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { undoKey } from './lib/history'
   import { router } from './lib/router.svelte'
   import { store } from './lib/store.svelte'
   import Header from './components/Header.svelte'
@@ -45,6 +46,15 @@
     if (store.pending) e.preventDefault()
   }
 
+  // Ctrl/Cmd+Z undoes the last migration scope change, Ctrl/Cmd+Shift+Z or Ctrl+Y redoes it.
+  function onKeyDown(e: KeyboardEvent) {
+    if (!store.model) return
+    const action = undoKey(e)
+    if (!action) return
+    e.preventDefault()
+    store[action]()
+  }
+
   const title = $derived.by(() => {
     const s = router.section
     const name = router.rest ? router.rest : ''
@@ -60,6 +70,7 @@
   ondragleave={onDragLeave}
   ondrop={onDrop}
   onbeforeunload={onBeforeUnload}
+  onkeydown={onKeyDown}
 />
 
 <Header />
@@ -105,6 +116,10 @@
 
 <Tooltip />
 
+<div class="undo-notice" role="status" aria-live="polite">
+  {#if store.notice}<div>{store.notice}</div>{/if}
+</div>
+
 {#if dragDepth > 0}
   <div class="drop-overlay" aria-hidden="true">
     <div>Drop a cartograf <code>.json</code> file to open it</div>
@@ -117,6 +132,23 @@
   }
   .error-row .notice {
     justify-content: space-between;
+  }
+  .undo-notice {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 150;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .undo-notice > div {
+    padding: 8px 14px;
+    border-radius: var(--radius);
+    background: var(--ink);
+    color: var(--surface);
+    box-shadow: var(--shadow);
+    font-size: 13px;
+    white-space: nowrap;
   }
   .drop-overlay {
     position: fixed;

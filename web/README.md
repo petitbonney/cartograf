@@ -14,6 +14,8 @@ Filters live in the URL (`#/repos?fw=platform/acme-framework&health=behind`), so
 
 Every Spark repository, and every repository not read yet, is in the migration until it is unchecked. Changes stay in the page until you click **Download JSON**. That writes the whole file with the changes as `cartography-YYYY-MM-DDTHH-MM.json` (local time), then carries on from it. The header counts unsaved changes, and the page asks before closing, or before opening another file, while some are unsaved.
 
+**Ctrl+Z** (**Cmd+Z** on macOS) undoes the last scope change, a header checkbox or a framework with the repos under it counting as one change; **Ctrl+Shift+Z** or **Ctrl+Y** redoes it. A notice at the bottom says what was undone. In a text field these keys keep their usual meaning. The history starts again when you open a file or download.
+
 Only exclusions are stored, as `repos.<path>.migration: {in_scope: false, reason, updated_at}`. The download uses the CLI's exact formatting, so it diffs cleanly. Pass it to the next run with `--output`: the crawl keeps the flags, renamed and gone repos included.
 
 Version health compares each framework link with the framework's latest version: up to date, behind, unresolved (no version found), or not comparable (ranges, or versions that can't be ordered).
