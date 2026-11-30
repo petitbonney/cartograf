@@ -28,7 +28,7 @@
         use:tooltip={`${p.label}: ${fmtNum(p.value)} (${pct(p.value)}%)`}
       ></span>
     {/each}
-    {#if total === 0}<span class="seg empty"></span>{/if}
+    {#if total === 0}<span class="seg blank"></span>{/if}
   </div>
   {#if legend}
     <ul class="legend">
@@ -54,7 +54,7 @@
     min-width: 4px;
     border-radius: 999px;
   }
-  .seg.empty {
+  .seg.blank {
     flex-grow: 1;
     background: var(--grid);
   }
