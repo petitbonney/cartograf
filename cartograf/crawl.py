@@ -364,31 +364,30 @@ def fetch_tag_poms(
                 jobs.append((fw, r["project_id"], v))
 
     def run(job):
+        """Returns (job, tag name, facts, note): facts None with a note when nothing was read."""
         fw, pid, v = job
         try:
             found = [t for t in client.tags(pid, search=v) if version_from_tag(t.get("name", "")) == v]
             if not found:
-                return job, None, None, None
+                return job, None, None, f"no release tag for version {v}"
             tag = min(found, key=lambda t: _tag_preference(t["name"], v))
             sha = (tag.get("commit") or {}).get("id")
             if (repos[fw].get("tags") or {}).get(tag["name"], {}).get("sha") == sha:
-                return job, None, None, None  # already read: its poms don't carry this version
+                return job, None, None, f"tag {tag['name']} was read, but its root pom is not version {v}"
             return job, tag["name"], {"sha": sha, "version": v,
                                       **fetch_branch(client, pid, sha, cfg.exclude_pom_paths)}, None
         except AuthError:
             raise
         except GitLabError as exc:
-            return job, None, None, str(exc)
+            stats.errors += 1
+            return job, None, None, f"reading release {v}: {exc}"
 
     read = 0
     with ThreadPoolExecutor(max_workers=cfg.workers) as pool:
         for fut in as_completed([pool.submit(run, j) for j in jobs]):
-            (fw, _, v), name, facts, err = fut.result()
-            if err:
-                stats.errors += 1
-                log.warning("%s: reading release %s: %s", fw, v, err)
-            elif facts is None:
-                log.info("%s: no release tag for version %s", fw, v)
+            (fw, _, v), name, facts, note = fut.result()
+            if facts is None:
+                log.warning("%s: %s", fw, note)
             else:
                 facts["poms"] = sorted(facts["poms"], key=lambda f: f["path"])
                 tags = repos[fw].setdefault("tags", {})
