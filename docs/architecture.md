@@ -12,6 +12,7 @@
 | [cartograf/resolver.py](../cartograf/resolver.py) | Parent chain, property interpolation, dependency/plugin management, BOM imports, version parsing and comparison, tag parsing |
 | [cartograf/analyze.py](../cartograf/analyze.py) | Framework set, link detection, classification, `frameworks` section, review list, counts ([analysis.md](analysis.md)) |
 | [cartograf/spark.py](../cartograf/spark.py) | Spark usage per pom (direct, parent, framework, library), effective version, signals, branch summary ([analysis.md](analysis.md#spark)) |
+| [cartograf/progress.py](../cartograf/progress.py) | Progress bars for the crawl steps on stderr (stdlib only); on a terminal, log records print above the bar; elsewhere each step is logged at INFO when it ends |
 | [cartograf/store.py](../cartograf/store.py) | Deterministic JSON load and save, atomic write ([output-format.md](output-format.md)) |
 | [run-in-docker.sh](../run-in-docker.sh) | Runs the tool or the tests in `python:3.13-slim`, with optional CA cert and PyPI mirror |
 | [web/](../web/) | Static Svelte UI for the output file ([web/README.md](../web/README.md)) |

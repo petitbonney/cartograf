@@ -19,6 +19,7 @@ from .crawl import (
     fetch_tag_poms,
 )
 from .gitlab_client import AuthError, GitLabClient, GitLabError
+from .progress import LogHandler
 
 log = logging.getLogger("cartograf")
 
@@ -67,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(levelname)s %(message)s",
-        stream=sys.stderr,
+        handlers=[LogHandler(sys.stderr)],
     )
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 

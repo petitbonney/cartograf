@@ -13,6 +13,7 @@ from . import FACTS_VERSION
 from .analyze import is_framework
 from .gitlab_client import AuthError, GitLabClient, GitLabError, NotFound
 from .pom_parser import PomParseError, is_pom_path, parse_pom
+from .progress import Progress
 from .resolver import latest_tag_version, version_from_tag
 
 log = logging.getLogger(__name__)
@@ -142,22 +143,26 @@ def _facts_only(branch: dict) -> dict:
 def inventory(client: GitLabClient, groups: list[str]) -> tuple[dict[int, dict], list[str]]:
     projects: dict[int, dict] = {}
     missing: list[str] = []
-    for g in groups:
-        try:
-            n = 0
-            for p in client.group_projects(g):
-                projects.setdefault(p["id"], p)
-                n += 1
-            log.info("group %s: %d projects", g, n)
-        except NotFound:
-            missing.append(g)
-            log.warning("group %s: not found or not accessible (404)", g)
-        except GitLabError as exc:
-            if exc.status == 403:
+    with Progress("groups", total=len(groups)) as bar:
+        for g in groups:
+            try:
+                n = 0
+                for p in client.group_projects(g):
+                    projects.setdefault(p["id"], p)
+                    n += 1
+                    if n % 20 == 0:
+                        bar.set_note(f"{len(projects)} projects")
+                log.debug("group %s: %d projects", g, n)
+            except NotFound:
                 missing.append(g)
-                log.warning("group %s: access denied (403)", g)
-            else:
-                raise
+                log.warning("group %s: not found or not accessible (404)", g)
+            except GitLabError as exc:
+                if exc.status == 403:
+                    missing.append(g)
+                    log.warning("group %s: access denied (403)", g)
+                else:
+                    raise
+            bar.advance(note=f"{len(projects)} projects")
     return projects, missing
 
 
@@ -207,14 +212,15 @@ def crawl(
                 for p in projects.values()
                 if is_framework(p["path_with_namespace"], p, cfg.suffix)
             ]
-        for i, fut in enumerate(as_completed(futs), 1):
-            res = fut.result()
-            if len(res) == 3:
-                branch_lists[res[0]] = (res[1], res[2])
-            else:
-                tags[res[0]] = res[1]
-            if i % 50 == 0:
-                log.info("inventory: %d/%d", i, len(futs))
+        label = "branches+tags" if cfg.fetch_tags else "branches"
+        with Progress(label, total=len(futs)) as bar:
+            for fut in as_completed(futs):
+                res = fut.result()
+                if len(res) == 3:
+                    branch_lists[res[0]] = (res[1], res[2])
+                else:
+                    tags[res[0]] = res[1]
+                bar.advance()
 
     # -- build new repo entries, decide fetch vs reuse
     new_repos: dict[str, dict] = {}
@@ -301,9 +307,12 @@ def crawl(
         except GitLabError as exc:
             return job, None, str(exc)
 
-    with ThreadPoolExecutor(max_workers=cfg.workers) as pool:
+    with ThreadPoolExecutor(max_workers=cfg.workers) as pool, \
+            Progress("poms", total=len(jobs)) as bar:
+        if stats.reused:
+            bar.set_note(f"{stats.reused} unchanged")
         futs = [pool.submit(run, j) for j in jobs]
-        for i, fut in enumerate(as_completed(futs), 1):
+        for fut in as_completed(futs):
             (path, p, b), result, err = fut.result()
             target = new_repos[path]["branches"][b["name"]]
             if err:
@@ -320,8 +329,10 @@ def crawl(
             else:
                 target.update(result)
                 stats.fetched += 1
-            if i % 25 == 0 or i == len(futs):
-                log.info("fetch: %d/%d", i, len(futs))
+            notes = [f"{stats.reused} unchanged"] if stats.reused else []
+            if stats.errors:
+                notes.append(f"{stats.errors} errors")
+            bar.advance(note=", ".join(notes))
 
     for r in new_repos.values():
         for b in (r.get("branches") or {}).values():
@@ -383,7 +394,8 @@ def fetch_tag_poms(
             return job, None, None, f"reading release {v}: {exc}"
 
     read = 0
-    with ThreadPoolExecutor(max_workers=cfg.workers) as pool:
+    with ThreadPoolExecutor(max_workers=cfg.workers) as pool, \
+            Progress("release poms", total=len(jobs)) as bar:
         for fut in as_completed([pool.submit(run, j) for j in jobs]):
             (fw, _, v), name, facts, note = fut.result()
             if facts is None:
@@ -394,6 +406,7 @@ def fetch_tag_poms(
                 tags[name] = facts
                 repos[fw]["tags"] = dict(sorted(tags.items()))
                 read += 1
-                log.info("%s: read poms at tag %s", fw, name)
+                log.debug("%s: read poms at tag %s", fw, name)
+            bar.advance(note=f"{read} read")
     stats.tags_fetched += read
     return read

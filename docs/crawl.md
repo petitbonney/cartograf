@@ -72,6 +72,10 @@ After the fetch, the CLI runs the analysis, which lists for each framework the v
 
 The analysis then runs again, since an old release can point at older ones (its parent, other frameworks); up to three rounds. Each version is tried once per run. A version with no tag, or whose tag was already read, is logged and stays in `versions_not_in_crawl`. Stored tags are never re-read, since release tags don't move; `--full` drops them. `--no-tags` and `--dry-run` skip this step.
 
+## Progress
+
+Each network step shows a progress bar on stderr: `groups` (project listing), `branches+tags` (or `branches` with `--no-tags`), `poms` (changed branches only; the note counts unchanged branches and errors) and `release poms` (once per round of step 6). On a terminal the bar redraws in place and warnings print above it; when stderr is not a terminal (CI, a pipe), each step logs one INFO line when it ends, and every 10 s while it runs. Per-group project counts and each release tag read are logged at DEBUG (`--verbose`).
+
 ## 7. HTTP behaviour
 
 [gitlab_client.py](../cartograf/gitlab_client.py):
