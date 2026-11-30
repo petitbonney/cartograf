@@ -1,6 +1,6 @@
 # Analysis
 
-The analysis ([analyze.py](../cartograf/analyze.py), [resolver.py](../cartograf/resolver.py)) is a pure function over the stored facts: no network. It recomputes every derived field on each run (`kind`, `framework_links`, `uses`, `frameworks`, `review`, `meta.counts`, `meta.review_counts`), which is what makes `--analyze-only` possible.
+The analysis ([analyze.py](../cartograf/analyze.py), [resolver.py](../cartograf/resolver.py)) is a pure function over the stored facts: no network. It recomputes every derived field on each run (`kind`, `framework_links`, `uses`, `spark`, `frameworks`, `review`, `meta.counts`, `meta.review_counts`), which is what makes `--analyze-only` possible.
 
 ## Pom parsing
 
@@ -19,11 +19,11 @@ Errors (empty file, invalid XML, root not `<project>`, no `<artifactId>`) are st
 
 ## Pom index
 
-Every successfully parsed pom of every repo and branch, `gone` repos included, becomes a `PomRef` (project ID, repo path, branch, is-default, facts). The resolver indexes them by `groupId:artifactId` and by checkout (project, branch).
+Every successfully parsed pom of every repo and branch, `gone` repos included, becomes a `PomRef` (project ID, repo path, branch, is-default, facts). Framework poms read at release tags (`repos.<fw>.tags`) join the index as checkouts named `tag:<name>`: parents, BOMs and artifacts of older releases then resolve, but tags are not analyzed as usages themselves. The resolver indexes them by `groupId:artifactId` and by checkout (project, branch).
 
 ## Framework artifacts
 
-Frameworks are repos whose slug or name ends with the suffix. Their artifacts are the `groupId:artifactId` of every pom on their analyzed branches (root and modules). If two frameworks publish the same artifact, the first in path order owns it and an `artifact_collision` review item is raised.
+Frameworks are repos whose slug or name ends with the suffix. Their artifacts are the `groupId:artifactId` of every pom on their analyzed branches and read release tags (root and modules). If two frameworks publish the same artifact, the first in path order owns it and an `artifact_collision` review item is raised.
 
 For each framework, `frameworks.<path>` records:
 
@@ -32,6 +32,8 @@ For each framework, `frameworks.<path>` records:
 - `latest_tag`: highest release tag (see [crawl.md](crawl.md#2-inventory))
 - `latest`: `latest_tag` if there is one, else `version_default_branch`. This is what links are compared to.
 - `used_by`, `links_to` (frameworks it uses itself), `artifacts`
+- `spark_versions`: framework version → Spark versions it brings, for every branch and release tag read
+- `versions_not_in_crawl`: versions repos use (through a link, a parent, or a dependency followed for Spark) that no branch or read tag has. The crawl reads these at their release tags ([crawl.md](crawl.md#6-release-tags-in-use)); what is left is reported as `framework_version_not_in_crawl`.
 
 ## Parent chain
 
@@ -41,7 +43,7 @@ For a pom with a `<parent>`, the resolver looks for the parent's `groupId:artifa
 2. **Other repos**: only an **exact version** match counts. The parent's version expression is resolved with the child's own properties. Among matches, a default-branch pom is preferred.
 3. Not found:
    - no pom with those coordinates → `unresolved_parent` (e.g. a corporate or Spring parent that lives only in Nexus)
-   - coordinates exist, but not at that version (typically an older framework release) → `parent_version_not_in_crawl`, with the versions that are available
+   - coordinates exist, but not at that version on any branch or read release tag (typically an old release of a non-framework parent, or a framework release without a readable tag) → `parent_version_not_in_crawl`, with the versions that are available
 
 The chain stops at the first unresolved parent, and that stop is quoted in the `reason` of anything that needed a value from higher up. Cycles and chains deeper than 20 are cut.
 
@@ -120,3 +122,51 @@ Per repo (`kind`), in this order: `gone` if no longer visible; `framework` if th
 A framework can also use other frameworks; that shows in its `framework_links`, its `uses`, and `frameworks.<path>.links_to`.
 
 `uses` summarizes a repo: framework → branch → sorted list of resolved versions (`"unresolved"` when null).
+
+## Spark
+
+[spark.py](../cartograf/spark.py). A **Spark artifact** is `org.apache.spark:spark-*` (`spark-core_2.12`, `spark-sql_2.13`, …). Only `<dependencies>` count as usage. A `dependencyManagement` entry alone only sets a version.
+
+### Usage per pom
+
+For each pom, the Spark artifacts that reach it, each with `via`:
+
+| `via` | Where the Spark dependency is |
+|---|---|
+| `direct` | the pom's own `<dependencies>`, a parent in the same repo, or a module of the same checkout it depends on |
+| `parent` | the `<dependencies>` of a parent pom from another repo that is not a framework (Maven inherits them) |
+| `framework` | a framework: its parent pom declares Spark, or the pom depends on a framework artifact that brings Spark, followed through other frameworks |
+| `library` | a dependency on a crawled artifact from a repo that is not a framework |
+
+Dependencies are followed to the crawled pom at the **exact version** used (a framework release tag counts). A dependency on a module of the same checkout is followed on coordinates alone. If the version is not in the crawl, Spark is reported only when another crawled version of that artifact brings it. The version is then `null` with a reason, and a framework version goes into `versions_not_in_crawl`.
+
+Maven scopes are recorded (`scope`) but never used to drop anything. A framework that declares Spark `provided` still makes its users Spark repos.
+
+### Effective version
+
+Per pom and Spark artifact, as Maven would pick it, as far as static data allows:
+
+1. The pom's own `dependencyManagement`, up its parent chain and BOMs, overrides any transitive version (`status: managed`, `managed_by`).
+2. A Spark dependency declared in the pom or inherited from a parent is resolved in the pom's context: an explicit version or property (`resolved`), else its management (`managed`).
+3. Otherwise the version the framework or library brings, resolved in that pom's own context (`transitive`, with `through`).
+4. The nearest declaration wins: a declared dependency beats a transitive one.
+
+Each usage has `pom`, `artifact`, `via`, `declared`, `resolved`, `status`, and when relevant `scope`, `through`, `framework`, `managed_by`, `reason`.
+
+### Branch and repo summaries
+
+`branches.<name>.spark`:
+
+- `uses`: `yes`, `no` (no Spark, or not Maven), `unknown` (never read)
+- `versions`: distinct resolved versions; `version`: the one version when there is exactly one
+- `version_status`: `conflict` (several versions), `unresolved` (none), `range`, `snapshot`, else how the version was found: `resolved` > `managed` > `transitive`
+- `via`, `scala` (from the `_2.12` suffix), `scopes`, `frameworks`, `usages`
+- `signals`: Spark-related artifacts that are not Spark (`io.delta:*`, any group or artifact containing `spark`), with version and pom. They never make a repo use Spark.
+
+`repos.<path>.spark` summarizes the branches: `uses` is `yes` if any branch uses Spark, else `unknown` if any branch was never read, else `no`. `version` and `version_status` come from the default branch when it uses Spark, else from the first other branch that does (`branch` names it). `versions` holds the versions per branch. `via`, `scala`, `frameworks` and `signals` (as `groupId:artifactId`) cover all branches.
+
+`meta.counts.spark` and `meta.counts.spark_unknown` count active repos.
+
+### Migration scope
+
+`repos.<path>.migration` is a decision, not a fact or a derived field: the web UI writes it, the crawl copies it forward, the analysis ignores it. A repo is in the migration unless `migration.in_scope` is `false`. Only repos whose Spark use is `yes` or `unknown` can be taken out.

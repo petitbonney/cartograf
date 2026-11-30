@@ -17,9 +17,9 @@ meta:
   exclude_branches: ["dependabot/*", "renovate/*", "renovate-*"]
   exclude_pom_paths: ["src/test/*", "*/src/test/*", ...]
   facts_version: 1                 # shape of stored pom facts; a change forces a full re-fetch
-  counts: {repos_seen, maven, non_maven, unknown, frameworks, linked, adhoc, gone}
+  counts: {repos_seen, maven, non_maven, unknown, frameworks, linked, adhoc, gone, spark, spark_unknown}
   review_counts: {<type>: n, ...}
-  last_run: {projects, branches, fetched, reused, fetch_errors, gone, missing_groups, api_requests}
+  last_run: {projects, branches, fetched, reused, fetch_errors, gone, tags_fetched, missing_groups, api_requests}
 
 frameworks:
   grp/acme-framework:
@@ -32,6 +32,8 @@ frameworks:
     latest: "3.5.0"
     used_by: [grp/svc-a, ...]
     links_to: [...]                # only if it uses other frameworks
+    spark_versions: {"3.4.0": ["3.3.2"], "3.5.0": ["3.5.1"]}   # framework version -> Spark versions
+    versions_not_in_crawl: ["3.1.0"]   # used by repos, not on any branch or read tag
 
 repos:
   grp/svc-a:                       # keyed by path, matched across runs by project_id
@@ -45,6 +47,22 @@ repos:
     latest_tag: "..."              # frameworks only
     empty_repo: true               # only when there are no branches
     inventory_error: "..."         # only when listing branches failed
+    spark:
+      uses: yes                    # yes | no | unknown
+      branch: main                 # where version comes from
+      version: "3.3.2"             # null when unresolved or conflicting
+      version_status: transitive   # resolved | managed | transitive | unresolved | conflict | range | snapshot
+      via: [framework]             # direct | parent | framework | library
+      versions: {main: ["3.3.2"], feature/x: ["3.5.1"]}
+      scala: ["2.12"]
+      frameworks: [grp/acme-framework]
+      signals: ["io.delta:delta-core_2.12"]
+    migration:                     # a decision made in the web UI; only when out of the migration
+      in_scope: false
+      reason: "decommissioned"
+      updated_at: "2026-11-30T10:14:57+01:00"
+    tags:                          # frameworks only: release tags read because repos use them
+      v3.4.0: {sha: "...", version: "3.4.0", maven: true, poms: [...]}
     branches:
       main:
         sha: "..."
@@ -69,6 +87,18 @@ repos:
             reason: "..."          # resolved null only
             via: "..."             # type inherited only
             inherited_type: bom    # type inherited only
+        spark:                     # as the repo's, per branch, plus scopes and usages
+          usages:
+            - pom: pom.xml
+              artifact: "org.apache.spark:spark-sql_2.12"
+              via: framework
+              declared: "${spark.version}"
+              resolved: "3.3.2"
+              status: transitive
+              scope: provided
+              through: "com.acme:acme-spark:3.4.0 (grp/acme-framework)"
+              framework: grp/acme-framework
+          signals: ["io.delta:delta-core_2.12:2.4.0 (pom.xml)"]
 
 review:
   - {type: unresolved_parent, parent: "org.springframework.boot:spring-boot-starter-parent", ...}
@@ -76,9 +106,9 @@ review:
 
 Field meanings are in [analysis.md](analysis.md) and [review.md](review.md).
 
-## Facts vs derived fields
+## Facts, derived fields, decisions
 
-Per branch, `sha`, `committed_at`, `default`, `maven`, `poms`, `fetch_error`, `facts_sha` are **facts** from the crawl. Everything else (`kind`, `framework_links`, `uses`, `frameworks`, `review`, `meta.counts`, `meta.review_counts`) is **derived** and recomputed on every run. Storing the parsed pom facts (not raw XML) keeps the file self-sufficient: the analysis can be redone for unchanged repos when the rules or the framework set change, with no network.
+Per branch, `sha`, `committed_at`, `default`, `maven`, `poms`, `fetch_error`, `facts_sha` are **facts** from the crawl, and so are a framework's `tags`. Everything else (`kind`, `framework_links`, `uses`, `spark`, `frameworks`, `review`, `meta.counts`, `meta.review_counts`) is **derived** and recomputed on every run. `migration` is a **decision** made in the web UI: the crawl copies it forward by project ID and the analysis never changes it. Storing the parsed pom facts (not raw XML) keeps the file self-sufficient: the analysis can be redone for unchanged repos when the rules or the framework set change, with no network.
 
 `--suffix`, `--groups`, `--url`, and `--branch-window-days` default to the values stored in `meta`, so a later run needs no arguments.
 

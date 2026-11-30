@@ -2,13 +2,19 @@
 
 A static page for exploring cartograf's output file. Built with Vite, Svelte 5 and TypeScript; no runtime dependencies.
 
-- **Overview**: counts, repositories by kind, framework health, review summary, last-run stats.
-- **Frameworks**: latest version and the versions in use, with how many repositories are on each.
-- **Repositories**: filter by path, group, kind, framework and version health. Each repository has a detail page with every framework link (declared → resolved, via / managed by, reason) and links to GitLab.
-- **Matrix**: repositories × frameworks, coloured by version health. `≠` marks a branch that uses other versions.
+- **Overview**: the Spark migration scope (Spark repos, in and out of the migration, Spark versions, how Spark comes in), then counts, repositories by kind, framework health, review summary, last-run stats.
+- **Frameworks**: latest version and the versions in use, with how many repositories are on each, and the Spark version of each framework release.
+- **Repositories**: Spark repositories by default. Filter by Spark use, migration scope, Spark version, path, group, kind, framework and version health. A checkbox per repository puts it in or out of the migration; the header checkbox does it for every repository shown. Each repository has a detail page with its Spark usage per branch (where it comes from, declared → resolved), the migration toggle with an optional reason, every framework link, and links to GitLab.
+- **Matrix**: repositories × frameworks, coloured by version health, Spark repositories by default. `≠` marks a branch that uses other versions.
 - **Review**: the review queue grouped by type, most useful first.
 
 Filters live in the URL (`#/repos?fw=platform/acme-framework&health=behind`), so a view can be shared as a link.
+
+## Migration scope and download
+
+Every Spark repository, and every repository not read yet, is in the migration until it is unchecked. Changes stay in the page until you click **Download JSON**. That writes the whole file with the changes as `cartography-YYYY-MM-DDTHH-MM.json` (local time), then carries on from it. The header counts unsaved changes, and the page asks before closing, or before opening another file, while some are unsaved.
+
+Only exclusions are stored, as `repos.<path>.migration: {in_scope: false, reason, updated_at}`. The download uses the CLI's exact formatting, so it diffs cleanly. Pass it to the next run with `--output`: the crawl keeps the flags, renamed and gone repos included.
 
 Version health compares each framework link with the framework's latest version: up to date, behind, unresolved (no version found), or not comparable (ranges, or versions that can't be ordered).
 

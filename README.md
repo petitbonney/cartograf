@@ -1,10 +1,16 @@
 # cartograf
 
-Maps Maven framework usage across GitLab repositories.
+Inventories the GitLab repositories in a Spark on-prem to cloud migration: which Maven repos use Spark, at which effective version, and which of them are in the migration.
+
+- A repo **uses Spark** when an `org.apache.spark:spark-*` artifact reaches it: declared in its own poms, inherited from a parent, or brought by a framework (or another crawled library) it depends on. Its **effective Spark version** follows Maven's rules as far as static data allows. Spark-related libraries (Delta, connectors) are reported as signals only.
+- Every Spark repo is **in the migration** by default. The web UI takes repos out (with an optional reason) and downloads the updated file, named with the date and time. The flags are kept by the next crawl.
+
+Under this sits a map of Maven framework usage:
 
 - A **framework** is a repository whose name ends with a given suffix (e.g. `-framework`).
 - Every other repo in the given groups is classified as **linked** (uses at least one framework, with the version it uses), **adhoc** (Maven, no framework), **non-maven**, **unknown** (the GitLab API failed and nothing was read yet), or **gone** (no longer visible).
 - Links are found by Maven coordinates (`groupId:artifactId`) published by the framework repos: `parent`, `bom` (import), `dependency`, `plugin`, and `inherited` (through an intermediate parent pom from another repo, e.g. a corporate parent).
+- When repos use an older framework release than its branches, that release's poms are read at its tag, so its parent, BOM and Spark version resolve.
 - Static `pom.xml` parsing only, read through the GitLab API. Nothing is cloned or executed, and Maven is not run.
 - The output is a single JSON file that also serves as incremental state. On later runs only branches whose head SHA changed are re-fetched.
 
@@ -83,7 +89,7 @@ An older `cartography.yaml` is not read: the output is JSON only. Run once more 
 | `--full` | ignore stored SHAs and re-fetch everything |
 | `--analyze-only` | no network: re-run the analysis on stored facts, e.g. after changing the suffix |
 | `--dry-run` | inventory + branch selection only |
-| `--no-tags` | skip reading framework tags (used for the "latest" version) |
+| `--no-tags` | skip reading framework tags: the "latest" version, and the poms of older releases repos use |
 
 Exit codes: `0` ok, `1` GitLab/auth error (including 401 or no accessible group), `2` usage error. Groups that return 404/403 are listed as warnings and in `meta.last_run.missing_groups`.
 
@@ -98,6 +104,10 @@ repos:       # per repo (keyed by path, matched across runs by project_id)
   grp/svc:
     kind: linked
     uses: {grp/acme-framework: {main: ["3.4.0"]}}
+    spark:                      # uses (yes|no|unknown), version, version_status, via, versions per branch,
+                                # scala, frameworks, signals
+    migration:                  # only when taken out in the web UI: {in_scope: false, reason, updated_at}
+    tags:                       # frameworks only: poms read at release tags that repos use
     branches:
       main:
         sha, committed_at, default, maven
@@ -106,20 +116,26 @@ repos:       # per repo (keyed by path, matched across runs by project_id)
         framework_links:
           - framework, artifact, type, pom, declared, resolved, status,
             framework_latest, behind, managed_by | via + inherited_type | reason
+        spark:                  # the branch summary plus one usage per pom and Spark artifact
 review:      # items that need a human look
 ```
 
 - `status`: `resolved` (explicit version), `managed` (no version, taken from dependencyManagement/pluginManagement of the parent chain or an imported BOM), `unresolved` (`resolved: null` plus a `reason`), `range`, `snapshot`.
 - `framework_latest`: the framework's latest release tag if it has one, else its default-branch pom version. `behind` is only set when the two versions are comparable.
 - Branches: the default branch, plus the most recently committed other branch inside the window. Each is analyzed separately.
+- `spark.version_status`: `resolved` (declared in the repo), `managed` (the repo's dependencyManagement, parents or BOMs), `transitive` (brought by a framework or library), `unresolved`, `conflict` (several Spark versions on one branch), `range`, `snapshot`. `spark.via`: `direct`, `parent`, `framework`, `library`.
 - API failures don't erase what is known. If a branch's new commit can't be read, its previous facts are kept and `facts_sha` names the commit they come from. If the branches can't be listed, the previous run's branches are kept and the repo gets `inventory_error`. With no earlier facts, the branch and repo are `unknown`. Both are retried on the next run.
 
 ### Review types
 
 | type | meaning |
 |---|---|
+| `spark_version_unresolved` / `spark_version_conflict` | a Spark branch whose version can't be read, or that has several |
+| `spark_branch_disagreement` | default and recent branch use different Spark versions (often an upgrade in progress) |
+| `spark_signal` | a Spark-related library (Delta, a connector) without Spark |
+| `framework_version_not_in_crawl` | repos use framework versions that no branch or release tag provided |
 | `unresolved_parent` | parent not in the crawl (e.g. corporate or Spring parent in Nexus), grouped by parent with the poms using it. **Check this first after the first run**: a recurring corporate parent shows up here. |
-| `parent_version_not_in_crawl` | parent coordinates are crawled, but not at that version (typically an older framework version). Managed versions inherited from it stay unresolved. |
+| `parent_version_not_in_crawl` | parent coordinates are crawled, but not at that version: no branch has it, and for a framework no release tag with it could be read. Managed versions inherited from it stay unresolved. |
 | `unresolved_version` / `range_version` / `snapshot_version` | per framework link |
 | `branch_disagreement` | default branch and recent branch use different framework versions |
 | `weak_signal` | the suffix appears in coordinates or `<url>`/`<scm>` that do not match a known framework (a framework outside the crawl, or naming drift) |
@@ -129,13 +145,20 @@ review:      # items that need a human look
 
 ## 4. View the results in a browser
 
-[web/](web/) is a static web UI for the output file: overview, frameworks and the versions in use, a repo × framework matrix, per-repo details with links to GitLab, and the review queue. It is plain files after the build, so it can be hosted on GitHub Pages or GitLab Pages. See [web/README.md](web/README.md).
+[web/](web/) is a static web UI for the output file. It shows:
+
+- the Spark migration scope, with a checkbox per repo and a **Download JSON** button for the updated file
+- Spark versions and how Spark comes in
+- frameworks and the versions in use
+- a repo × framework matrix
+- per-repo details with links to GitLab
+- the review queue It is plain files after the build, so it can be hosted on GitHub Pages or GitLab Pages. See [web/README.md](web/README.md).
 
 The page opens a `cartography.json` you choose or drop on it. The file is read in the browser and not uploaded. It can also open a file published with the site, named in `config.json`. Only publish it that way on an access-controlled site: it names internal repositories, the GitLab URL and the token's user.
 
 ## 5. Limitations (by design)
 
-- No transitive resolution, no Gradle, and profiles (`<profiles>`) are not read.
+- No transitive resolution beyond crawled repos, no Gradle or sbt, and profiles (`<profiles>`) are not read. Spark declared only in a profile, or brought by an artifact that is not in the crawl, is not seen.
 - A parent or BOM from another repo is only used when the exact version is in the crawl (a framework's current branches). Older versions are reported, not guessed.
 - Inherited `${project.version}` follows Maven semantics: it is interpolated in the child's context.
 - Version comparison approximates Maven ordering for `1.2.3[-qualifier]`. Anything else gives `behind` unset.
@@ -148,4 +171,4 @@ The page opens a `cartography.json` you choose or drop on it. The file is read i
 
 Web UI: see [web/README.md](web/README.md).
 
-Code map: [gitlab_client.py](cartograf/gitlab_client.py) (HTTP, pagination, retry) · [pom_parser.py](cartograf/pom_parser.py) · [resolver.py](cartograf/resolver.py) (parent chain, properties, management, versions) · [analyze.py](cartograf/analyze.py) (links, classification, review) · [crawl.py](cartograf/crawl.py) (inventory, branch selection, incremental fetch) · [store.py](cartograf/store.py) (deterministic JSON, atomic write) · [cli.py](cartograf/cli.py).
+Code map: [gitlab_client.py](cartograf/gitlab_client.py) (HTTP, pagination, retry) · [pom_parser.py](cartograf/pom_parser.py) · [resolver.py](cartograf/resolver.py) (parent chain, properties, management, versions) · [analyze.py](cartograf/analyze.py) (links, classification, review) · [spark.py](cartograf/spark.py) (Spark usage and version) · [crawl.py](cartograf/crawl.py) (inventory, branch selection, incremental fetch) · [store.py](cartograf/store.py) (deterministic JSON, atomic write) · [cli.py](cartograf/cli.py).

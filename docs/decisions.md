@@ -2,7 +2,9 @@
 
 ## Goal
 
-Build a cartography of Maven dependencies across GitLab repositories, focused on **framework** repositories.
+Draw the scope of a Spark on-prem to cloud migration: which repositories use Spark, at which effective version, and which of them are in the migration.
+
+This sits on a cartography of Maven dependencies across GitLab repositories, focused on **framework** repositories, because many repos use Spark through a framework.
 
 - Some central repos (frameworks) share a common suffix in their repository name.
 - Which repos use which framework is not known up front.
@@ -29,6 +31,13 @@ Build a cartography of Maven dependencies across GitLab repositories, focused on
 | Failures | A failed API call never erases what is known: earlier facts are kept and flagged, and the call is retried next run. With no earlier facts the repo is `unknown`, never `non-maven`. | One flaky call should not make a repo lose its framework links. |
 | Viewing | A static web UI ([web/](../web/)) reads the output file in the browser. | Easier to browse than JSON; no server, the file is not uploaded. |
 | Scale | Hundreds of repos, an unknown share of them Maven. Non-Maven repos are detected and kept as `non-maven`. | |
+| What "uses Spark" means | An `org.apache.spark:spark-*` artifact reaches the repo through its poms, a crawled parent, or a framework or library it depends on. Maven scopes are not used to drop anything. | A repo built on a Spark framework that declares Spark `provided` still runs Spark and has to migrate. |
+| Spark-related libraries | Delta, connectors and other `*spark*` artifacts are signals, not usage. | They usually come with Spark; alone, they need a human look (`spark_signal`). |
+| Effective Spark version | Maven mediation as far as static data allows: the repo's own management overrides what a framework brings, and a declared dependency wins over a transitive one. Several versions on a branch are a `conflict`. | The version that will run is the one that matters for the migration. |
+| Older framework releases | When repos use a framework version no branch has, the poms at its release tag are read, a few rounds deep. | Without them, a framework's Spark version, parents and BOMs for that release stay unknown. Bounded: only versions in use. |
+| Migration scope | Every Spark repo (and every repo not read yet) is in the migration. The web UI takes repos out, with an optional reason; only exclusions are stored (`migration`). | New repos are in scope by default, and the file stays small. |
+| Where scope decisions live | In the same JSON file, per repo. The crawl copies them forward by project ID; the analysis never touches them. The web UI downloads the updated file. | One file to keep; one person edits at a time, so there is nothing to merge. |
+| Output format | JSON only. | See above; YAML is no longer read or written. |
 
 ## Scope
 

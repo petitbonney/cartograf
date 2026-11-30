@@ -1,6 +1,6 @@
 # Crawl
 
-The crawl ([crawl.py](../cartograf/crawl.py)) talks to GitLab and produces pom facts. It does not decide anything about frameworks except which repos get their tags read.
+The crawl ([crawl.py](../cartograf/crawl.py)) talks to GitLab and produces pom facts. It does not decide anything about frameworks except which repos get their tags read, and which framework releases are read at their tags (from the analysis's `versions_not_in_crawl`).
 
 ## 1. Authentication check
 
@@ -48,6 +48,8 @@ For each selected (project, branch), the stored branch (matched through the proj
 
 Otherwise it is fetched. `--dry-run` stops here and prints `fetch` / `reuse` per branch without writing anything.
 
+Each new repo entry also keeps, from the old one (matched by project ID): `migration` (always, a decision made in the web UI) and, for frameworks, `tags` (the release tag poms, unless `--full`).
+
 Repos in the old file that are no longer in the inventory (deleted, archived, moved out of the groups, or no longer visible) are kept with `status: gone` and a `gone_since` timestamp, not dropped. Their poms stay in the resolver index, since published artifacts outlive their repo.
 
 ## 5. Fetch
@@ -61,7 +63,16 @@ Per branch to fetch, in parallel:
 
 Files are read at the **SHA**, not the branch name, so a push during the run cannot mix two commits.
 
-## 6. HTTP behaviour
+## 6. Release tags in use
+
+After the fetch, the CLI runs the analysis, which lists for each framework the versions repos use but no crawled branch or tag has (`frameworks.<fw>.versions_not_in_crawl`). For each one ([`fetch_tag_poms`](../cartograf/crawl.py)):
+
+1. `GET /projects/:id/repository/tags?search=<version>`, keeping tags whose name reads as that version (`v1.2.3`, `1.2.3`, `name-1.2.3`, …). `v1.2.3` is preferred, then `1.2.3`, then by name.
+2. The poms at the tag's commit are read like a branch's and stored under `repos.<fw>.tags.<name>` with `sha` and `version`.
+
+The analysis then runs again, since an old release can point at older ones (its parent, other frameworks); up to three rounds. Each version is tried once per run. A version with no tag, or whose tag was already read, is logged and stays in `versions_not_in_crawl`. Stored tags are never re-read, since release tags don't move; `--full` drops them. `--no-tags` and `--dry-run` skip this step.
+
+## 7. HTTP behaviour
 
 [gitlab_client.py](../cartograf/gitlab_client.py):
 
@@ -70,7 +81,7 @@ Files are read at the **SHA**, not the branch name, so a push during the run can
 - 401 → `AuthError` (stops the run). 404 → `NotFound`. Anything else → `GitLabError`.
 - The number of requests is reported in `meta.last_run.api_requests`.
 
-## 7. API failures
+## 8. API failures
 
 A failure never makes the tool forget what it knew:
 
@@ -80,5 +91,6 @@ A failure never makes the tool forget what it knew:
 | A branch's new commit can't be read | The previous facts of that branch are kept, `facts_sha` names the commit they come from, and `sha` is the new head. | `fetch_error` (with `facts_sha`) |
 | Same, with no earlier facts | Branch has no `maven` field, so its kind is `unknown`. | `fetch_error` |
 | Tag listing fails | Previous `latest_tag` is kept. | none (logged) |
+| A release tag can't be read | Nothing stored; tried again next run. | `framework_version_not_in_crawl` |
 
 Failed branches are always retried on the next run, since a `fetch_error` disables the incremental skip. An `AuthError` mid-run aborts and leaves the output file untouched; so does Ctrl-C.

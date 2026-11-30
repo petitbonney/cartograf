@@ -281,7 +281,7 @@ export const REVIEW_INFO: Record<string, { title: string; description: string }>
   parent_version_not_in_crawl: {
     title: 'Parent version not in crawl',
     description:
-      'The parent is crawled, but not at that version (typically an older framework version). Versions managed by it stay unresolved.',
+      'The parent is crawled, but not at that version: no branch has it, and no release tag with it could be read. Versions managed by it stay unresolved.',
   },
   inventory_error: {
     title: 'Branch listing error',

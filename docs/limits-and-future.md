@@ -3,8 +3,10 @@
 ## Known limits (by design)
 
 - **No transitive resolution.** Only what a pom and its crawled ancestors declare is seen.
-- **No Gradle**, and Maven `<profiles>` are not read.
-- **Exact versions only across repos.** A parent or BOM from another repo is used only when that exact version is on a crawled branch (in practice, a framework's current default or recent branch). Older framework releases are reported as `parent_version_not_in_crawl`, not guessed.
+- **No Gradle or sbt**, and Maven `<profiles>` are not read. A Spark job built with sbt, or with Spark only in a profile, is not seen as using Spark.
+- **Spark through artifacts outside the crawl is not seen.** Only crawled repos (frameworks, libraries, parents) are followed. A Spark dependency that comes through a library published elsewhere is missed.
+- **Spark signals are name-based.** `com.sparkjava:spark-core` (a web framework) shows up as a Spark-related signal; it is never counted as Spark.
+- **Exact versions only across repos.** A parent or BOM from another repo is used only when that exact version is on a crawled branch or a framework release tag that was read. Framework releases repos use are read at their tags; a version with no matching tag is reported (`framework_version_not_in_crawl`), not guessed. Non-framework repos' releases are not read.
 - **Approximate version ordering** for `1.2.3[-qualifier]`. Anything else leaves `behind` unset.
 - **Two branches per repo** at most. Release branches older than the most recent one are not read.
 - **Visibility is the token user's.** Repos they can't see don't exist for the tool (`meta.token_user`).
@@ -32,6 +34,5 @@
 
 ## Possible next steps
 
-- Read older framework release tags' poms so `parent_version_not_in_crawl` parents and BOMs can resolve.
 - Optional Nexus lookup for external parents and BOMs (read-only).
 - More branches per repo (e.g. `release/*`) behind an option.
