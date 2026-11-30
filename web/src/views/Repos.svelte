@@ -155,6 +155,7 @@
           {@render sortHeader('health', 'Frameworks')}
           {@render sortHeader('commit', 'Last commit')}
           {@render sortHeader('review', 'Review', 'num')}
+          <th class="open"><span class="sr-only">Open in GitLab</span></th>
         </tr>
       </thead>
       <tbody>
@@ -209,9 +210,18 @@
             <td class="num">
               {#if r.review.length}<a class="pill" href={href(['repos', r.path])}>{r.review.length}</a>{:else}<span class="muted">—</span>{/if}
             </td>
+            <td class="open">
+              {#if r.webUrl}
+                <a class="open-link" href={r.webUrl} target="_blank" rel="noreferrer" title="Open in GitLab" aria-label="Open {r.name} in GitLab">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+                  </svg>
+                </a>
+              {/if}
+            </td>
           </tr>
         {:else}
-          <tr><td colspan="7" class="empty">No repository matches these filters.</td></tr>
+          <tr><td colspan="8" class="empty">No repository matches these filters.</td></tr>
         {/each}
       </tbody>
     </table>
@@ -244,5 +254,25 @@
   }
   .out-note {
     color: var(--ink-2);
+  }
+  .open {
+    width: 28px;
+    padding-left: 0;
+    text-align: right;
+  }
+  .open-link {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 6px;
+    color: var(--ink-2);
+    vertical-align: middle;
+  }
+  .open-link:hover {
+    color: var(--accent-ink);
+    background: var(--accent-wash);
+  }
+  .open-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 </style>
