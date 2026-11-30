@@ -1,8 +1,12 @@
 """Analysis: a pure function over the stored facts (no network).
 
 Reads `state["repos"]` (inventory + parsed pom facts) and (re)computes every
-derived field: repo/branch kinds, framework links, the `frameworks` section,
-the `review` list and `meta.counts`.
+derived field: repo/branch kinds, framework links, Spark usage and version,
+the `frameworks` section, the `review` list and `meta.counts`.
+
+Framework poms read at release tags (`repos.<fw>.tags`) join the pom index, so
+parents, BOMs and Spark versions of older framework releases resolve, but they
+are not analyzed as usages themselves.
 """
 
 from __future__ import annotations
@@ -10,15 +14,19 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 
+from . import spark
 from .resolver import (
     PomRef,
     Resolver,
     compare_versions,
     ga,
+    is_range,
+    is_snapshot,
     version_status,
 )
 
 LINK_TYPES = ("parent", "bom", "dependency", "plugin")
+TAG_PREFIX = "tag:"
 
 
 def is_framework(repo_path: str, repo: dict, suffix: str) -> bool:
@@ -44,26 +52,33 @@ def analyze(state: dict) -> dict:
 
     fw_paths = {path for path, r in repos.items() if is_framework(path, r, suffix)}
 
-    # -- pom index over everything we know (gone repos included: their artifacts still exist)
+    # -- pom index over everything we know (gone repos included: their artifacts still exist),
+    #    plus framework poms read at release tags
     refs: list[PomRef] = []
     refs_by_checkout: dict[tuple[str, str], list[PomRef]] = {}
     for path, r in sorted(repos.items()):
-        for bname, b in sorted((r.get("branches") or {}).items()):
+        checkouts = [(bname, b, bool(b.get("default"))) for bname, b in sorted((r.get("branches") or {}).items())]
+        checkouts += [(TAG_PREFIX + tname, t, False) for tname, t in sorted((r.get("tags") or {}).items())]
+        for cname, c, is_default in checkouts:
             lst = []
-            for facts in b.get("poms") or []:
+            for facts in c.get("poms") or []:
                 if "error" in facts:
                     continue
-                ref = PomRef(r["project_id"], path, bname, bool(b.get("default")), facts)
+                ref = PomRef(r["project_id"], path, cname, is_default, facts)
                 refs.append(ref)
                 lst.append(ref)
-            refs_by_checkout[(path, bname)] = lst
+            refs_by_checkout[(path, cname)] = lst
     res = Resolver(refs)
+
+    def fw_checkouts(fw: str) -> list[str]:
+        r = repos[fw]
+        return sorted(r.get("branches") or {}) + [TAG_PREFIX + t for t in sorted(r.get("tags") or {})]
 
     # -- framework artifacts
     owner: dict[str, str] = {}
     collisions: dict[str, set[str]] = defaultdict(set)
     for fw in sorted(fw_paths):
-        for bname in sorted(repos[fw].get("branches") or {}):
+        for bname in fw_checkouts(fw):
             for ref in refs_by_checkout.get((fw, bname), []):
                 a = ref.ga
                 if a in owner and owner[a] != fw:
@@ -105,6 +120,7 @@ def analyze(state: dict) -> dict:
                            "detail": "repo name ends with the suffix but no pom.xml was found"})
 
     # -- per repo / branch
+    sp = spark.SparkAnalyzer(res, owner, fw_paths)
     unresolved_parents: dict[str, dict] = {}
     version_gaps: dict[str, dict] = {}
     counts = defaultdict(int)
@@ -113,6 +129,7 @@ def analyze(state: dict) -> dict:
         if r.get("status") == "gone":
             r["kind"] = "gone"
             r.pop("uses", None)
+            r.pop("spark", None)
             counts["gone"] += 1
             continue
         counts["repos_seen"] += 1
@@ -123,6 +140,7 @@ def analyze(state: dict) -> dict:
         if r.get("inventory_error"):
             review.append({"type": "inventory_error", "repo": path, "detail": r["inventory_error"]})
         uses: dict[str, dict[str, list[str]]] = defaultdict(dict)
+        branch_spark: dict[str, dict] = {}
 
         for bname, b in sorted((r.get("branches") or {}).items()):
             if b.get("fetch_error"):
@@ -138,11 +156,13 @@ def analyze(state: dict) -> dict:
             if "maven" not in b:  # never read: the fetch failed and there are no earlier facts
                 b["kind"] = "unknown"
                 b.pop("framework_links", None)
+                b["spark"] = branch_spark[bname] = {"uses": "unknown"}
                 any_unknown = True
                 continue
             if not b["maven"]:
                 b["kind"] = "non-maven"
                 b.pop("framework_links", None)
+                b["spark"] = branch_spark[bname] = {"uses": "no"}
                 continue
             any_maven = True
             links: list[dict] = []
@@ -170,6 +190,13 @@ def analyze(state: dict) -> dict:
                 if v not in uses[lk["framework"]][bname]:
                     uses[lk["framework"]][bname].append(v)
             b["framework_links"] = links
+            checkout = refs_by_checkout.get((path, bname), [])
+            bs = spark.checkout_summary([u for ref in checkout for u in sp.effective(ref)])
+            sig = spark.signals(checkout, res)
+            if sig:
+                bs["signals"] = sig
+            b["spark"] = branch_spark[bname] = bs
+            review.extend(_spark_review(path, bname, bs))
             if links:
                 any_link = True
                 b["kind"] = "framework" if is_fw else "linked"
@@ -177,6 +204,16 @@ def analyze(state: dict) -> dict:
                 b["kind"] = "framework" if is_fw else "adhoc"
 
         # repo-level summary
+        rs = _repo_spark(r, branch_spark)
+        r["spark"] = rs
+        if rs["uses"] == "yes":
+            counts["spark"] += 1
+        elif rs["uses"] == "unknown":
+            counts["spark_unknown"] += 1
+        multi = {br: v for br, s in branch_spark.items() if (v := s.get("versions"))}
+        if len(multi) > 1 and len({tuple(v) for v in multi.values()}) > 1:
+            review.append({"type": "spark_branch_disagreement", "repo": path, "versions": multi})
+
         uses_sorted = {fw: {br: sorted(vs) for br, vs in sorted(m.items())} for fw, m in sorted(uses.items())}
         if uses_sorted:
             r["uses"] = uses_sorted
@@ -215,6 +252,50 @@ def analyze(state: dict) -> dict:
         if not fw["links_to"]:
             del fw["links_to"]
 
+    # -- Spark per framework version (branches and release tags)
+    for fw in sorted(fw_paths):
+        by_version: dict[str, set[str]] = defaultdict(set)
+        for cname in fw_checkouts(fw):
+            c = (repos[fw].get("tags") or {}).get(cname[len(TAG_PREFIX):]) if cname.startswith(TAG_PREFIX) \
+                else repos[fw]["branches"][cname]
+            rp = root_pom(c.get("poms") or [])
+            if rp is None:
+                continue
+            v = res.effective_version(PomRef(repos[fw]["project_id"], fw, cname, False, rp))
+            versions = {u["resolved"] or "unresolved"
+                        for ref in refs_by_checkout.get((fw, cname), []) for u in sp.effective(ref)}
+            if v and versions:
+                by_version[v] |= versions
+        if by_version:
+            frameworks[fw]["spark_versions"] = {v: sorted(s) for v, s in sorted(by_version.items())}
+
+    # -- framework versions used but not in the crawl (the crawl then reads their release tags)
+    missing: dict[str, set[str]] = defaultdict(set)
+    for fw, vs in sp.missing.items():
+        missing[fw] |= vs
+    for path, r in repos.items():
+        for b in (r.get("branches") or {}).values():
+            for lk in b.get("framework_links") or []:
+                v = lk.get("resolved")
+                if v and lk["status"] in ("resolved", "managed") and lk["type"] != "inherited" \
+                        and res.find(lk["artifact"], v) is None:
+                    missing[lk["framework"]].add(v)
+    for ref in refs:
+        par = ref.facts.get("parent")
+        if not par:
+            continue
+        _, problem = res.parent(ref)
+        fw = owner.get(ga(par.get("groupId"), par.get("artifactId")))
+        if fw and problem and problem["type"] == "parent_version_not_in_crawl":
+            v, _ = res.resolve(par.get("version"), ref, own_only=True)
+            if v and not is_range(v) and not is_snapshot(v):
+                missing[fw].add(v)
+    for fw, vs in sorted(missing.items()):
+        if fw in frameworks and vs:
+            frameworks[fw]["versions_not_in_crawl"] = sorted(vs)
+            review.append({"type": "framework_version_not_in_crawl", "framework": fw, "versions": sorted(vs),
+                           "detail": "used by repos, but no release tag with these versions was read"})
+
     for key, item in sorted(unresolved_parents.items()):
         item["poms"] = sorted(item["poms"])
         item["versions"] = sorted(item["versions"])
@@ -233,10 +314,64 @@ def analyze(state: dict) -> dict:
         review_counts[item["type"]] += 1
     meta["counts"] = {
         k: counts[k]
-        for k in ("repos_seen", "maven", "non_maven", "unknown", "frameworks", "linked", "adhoc", "gone")
+        for k in ("repos_seen", "maven", "non_maven", "unknown", "frameworks", "linked", "adhoc", "gone",
+                  "spark", "spark_unknown")
     }
     meta["review_counts"] = dict(sorted(review_counts.items()))
     return state
+
+
+# -- Spark ---------------------------------------------------------------------
+
+
+def _spark_review(repo: str, branch: str, bs: dict) -> list[dict]:
+    out = []
+    if bs["uses"] == "yes":
+        unresolved = [u for u in bs["usages"] if u.get("resolved") is None]
+        if unresolved:
+            out.append({"type": "spark_version_unresolved", "repo": repo, "branch": branch,
+                        "artifacts": sorted({f"{u['pom']}: {u['artifact']}" for u in unresolved}),
+                        "detail": "; ".join(sorted({u.get("reason") or "no version" for u in unresolved}))})
+        if bs["version_status"] == "conflict":
+            out.append({"type": "spark_version_conflict", "repo": repo, "branch": branch,
+                        "versions": bs["versions"],
+                        "detail": "; ".join(sorted({f"{u['pom']}: {u['artifact']} {u['resolved']} ({u['via']}"
+                                                    + (f" {u['through']}" if u.get("through") else "") + ")"
+                                                    for u in bs["usages"] if u.get("resolved")}))})
+    elif bs.get("signals"):
+        out.append({"type": "spark_signal", "repo": repo, "branch": branch, "detail": bs["signals"]})
+    return out
+
+
+def _repo_spark(r: dict, branch_spark: dict[str, dict]) -> dict:
+    """Repo-level Spark summary. The reference branch is the default branch when it uses
+    Spark, else the first other branch that does."""
+    using = [br for br, s in branch_spark.items() if s["uses"] == "yes"]
+    if not using:
+        uses = "unknown" if any(s["uses"] == "unknown" for s in branch_spark.values()) or (
+            r.get("inventory_error") and not r.get("branches")) else "no"
+        out: dict = {"uses": uses}
+    else:
+        default = next((br for br, b in (r.get("branches") or {}).items() if b.get("default")), None)
+        ref = default if default in using else sorted(using)[0]
+        bs = branch_spark[ref]
+        out = {
+            "uses": "yes",
+            "branch": ref,
+            "version": bs["version"],
+            "version_status": bs["version_status"],
+            "via": sorted({v for br in using for v in branch_spark[br]["via"]}),
+            "versions": {br: branch_spark[br]["versions"] for br in sorted(using)},
+            "scala": sorted({s for br in using for s in branch_spark[br]["scala"]}),
+        }
+        fws = sorted({f for br in using for f in branch_spark[br].get("frameworks", [])})
+        if fws:
+            out["frameworks"] = fws
+    sig = sorted({":".join(s.split(" (", 1)[0].split(":")[:2])
+                  for bs in branch_spark.values() for s in bs.get("signals", [])})
+    if sig:
+        out["signals"] = sig
+    return out
 
 
 # -- link detection ------------------------------------------------------------
