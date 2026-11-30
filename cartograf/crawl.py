@@ -234,6 +234,9 @@ def crawl(
             entry["latest_tag"] = tags[pid]
         elif old.get("latest_tag"):
             entry["latest_tag"] = old["latest_tag"]
+        if old.get("migration"):
+            # A decision made in the web UI, not a fact or a derived field: always kept.
+            entry["migration"] = old["migration"]
         if old.get("tags") and not full and is_framework(path, p, cfg.suffix):
             # Release tags don't move: poms read at a tag are kept (see fetch_tag_poms).
             entry["tags"] = old["tags"]

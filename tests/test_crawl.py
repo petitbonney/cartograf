@@ -272,3 +272,24 @@ def test_used_framework_releases_are_read_at_their_tags(fake_gitlab):
     assert "tags" not in state3["repos"]["grp/acme-framework"]
     read_used_releases(fake_gitlab, state3, c, stats3)
     assert stats3.tags_fetched == 1
+
+
+def test_migration_flags_survive_crawls_renames_and_gone(fake_gitlab):
+    seed(fake_gitlab)
+    state, _ = run(fake_gitlab, {})
+    flag = {"in_scope": False, "reason": "decommissioned", "updated_at": "2026-11-30T10:00:00+01:00"}
+    state["repos"]["grp/svc"]["migration"] = flag
+    state["repos"]["grp/docs"]["migration"] = flag
+
+    state2, _ = run(fake_gitlab, state, full=True)
+    assert state2["repos"]["grp/svc"]["migration"] == flag
+
+    for p in fake_gitlab.groups["grp"]:
+        if p["id"] == 2:
+            p["path_with_namespace"] = "grp/svc-renamed"
+    fake_gitlab.groups["grp"] = [p for p in fake_gitlab.groups["grp"] if p["id"] != 3]  # docs goes away
+    state3, _ = run(fake_gitlab, state2)
+    assert state3["repos"]["grp/svc-renamed"]["migration"] == flag
+    assert state3["repos"]["grp/docs"]["status"] == "gone"
+    assert state3["repos"]["grp/docs"]["migration"] == flag
+    assert "migration" not in state3["repos"]["grp/acme-framework"]

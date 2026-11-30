@@ -214,8 +214,12 @@ def print_summary(state: dict, stats, output: Path) -> None:
             unknown=f", {c['unknown']} unknown" if c.get("unknown") else "",
         ),
     ]
+    out_of_scope = sum(1 for r in (state.get("repos") or {}).values()
+                       if (r.get("spark") or {}).get("uses") == "yes"
+                       and (r.get("migration") or {}).get("in_scope") is False)
     lines.append(f"Spark: {c.get('spark', 0)} repos use Spark"
-                 + (f", {c['spark_unknown']} unknown" if c.get("spark_unknown") else ""))
+                 + (f", {c['spark_unknown']} unknown" if c.get("spark_unknown") else "")
+                 + (f"; {out_of_scope} of them out of the migration scope" if out_of_scope else ""))
     if stats is not None:
         lines.append(f"Branches: {stats.branches} selected, {stats.fetched} fetched, "
                      f"{stats.reused} unchanged (skipped), {stats.errors} errors; "
