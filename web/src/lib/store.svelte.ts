@@ -1,4 +1,6 @@
 import { applyScopeEdits, downloadName, isoLocal, saveText, serialize, type ScopeEdits } from './download'
+import { browserStorage, deleteDraft, findDraft, fingerprint, restorableEdits, saveDraft } from './draft'
+import { fmtDateTime, plural } from './format'
 import { History } from './history'
 import { buildModel, type Model } from './model'
 import { parseCartography } from './parse'
@@ -34,8 +36,26 @@ class DataStore {
   edits = $state<ScopeEdits>({})
   /** What the last undo or redo did, shown for a moment. */
   notice = $state<string | null>(null)
+  /** fingerprint() of the loaded file: unsaved scope changes are kept in the browser under it (see draft.ts). */
+  private fileId = $state<string | null>(null)
   private history = new History<ScopeEdits>()
   private noticeTimer: ReturnType<typeof setTimeout> | undefined
+
+  constructor() {
+    // Keep unsaved scope changes in the browser as they are made, so that leaving the page by
+    // accident does not lose them; forget them once they are downloaded, undone or discarded.
+    $effect.root(() => {
+      $effect(() => {
+        const file = this.fileId
+        const edits = JSON.parse(JSON.stringify(this.edits)) as ScopeEdits
+        const skippedPass = this.skippedPass ? [...this.skippedPass] : null
+        if (!file || !this.source) return
+        const storage = browserStorage()
+        if (!Object.keys(edits).length) deleteDraft(storage, file)
+        else saveDraft(storage, { file, name: this.source, edits, skippedPass, saved_at: isoLocal(new Date()) })
+      })
+    })
+  }
 
   get pending(): number {
     return Object.keys(this.edits).length
@@ -43,11 +63,34 @@ class DataStore {
 
   private use(text: string, name: string, source: string) {
     const data = parseCartography(text, name)
+    if (this.pending) this.forgetDraft() // discarded in canReplace
     this.model = buildModel(data)
     this.source = source
     this.error = null
     this.resetEdits()
     this.skippedPass = null
+    this.fileId = fingerprint(text)
+    this.restoreDraft()
+  }
+
+  /** Bring back the scope changes left unsaved in this browser for the file just opened, as one undo step. */
+  private restoreDraft() {
+    if (!this.model || !this.fileId) return
+    const draft = findDraft(browserStorage(), this.fileId)
+    if (!draft) return
+    const edits = restorableEdits(draft, this.model.data.repos)
+    const n = Object.keys(edits).length
+    if (!n) return
+    const label = `Restored ${plural(n, 'unsaved change')} from ${fmtDateTime(draft.saved_at)}`
+    this.history.push(label, {})
+    this.edits = edits
+    this.skippedPass = draft.skippedPass
+    this.show(`${label} (Ctrl+Z or ⌘Z drops them)`, 8000)
+  }
+
+  /** Unsaved changes the user chose to discard: forget them in the browser too. */
+  private forgetDraft() {
+    if (this.fileId) deleteDraft(browserStorage(), this.fileId)
   }
 
   /** Edits are relative to the loaded file: a new file starts a new history. */
@@ -142,10 +185,10 @@ class DataStore {
     if (step) this.edits = step.value
   }
 
-  private show(text: string) {
+  private show(text: string, ms = 4000) {
     this.notice = text
     clearTimeout(this.noticeTimer)
-    this.noticeTimer = setTimeout(() => (this.notice = null), 4000)
+    this.noticeTimer = setTimeout(() => (this.notice = null), ms)
   }
 
   private record(path: string, next: Migration | null) {
@@ -159,9 +202,12 @@ class DataStore {
     if (!this.model) return
     const data = applyScopeEdits(this.model.data, $state.snapshot(this.edits))
     const name = downloadName(new Date())
-    saveText(serialize(data), name)
+    const text = serialize(data)
+    saveText(text, name)
+    this.forgetDraft()
     this.model = buildModel(data)
     this.source = name
+    this.fileId = fingerprint(text)
     this.resetEdits()
   }
 
@@ -215,10 +261,12 @@ class DataStore {
 
   close() {
     if (!this.canReplace()) return
+    this.forgetDraft()
     this.resetEdits()
     this.skippedPass = null
     this.model = null
     this.source = null
+    this.fileId = null
     this.error = null
   }
 }

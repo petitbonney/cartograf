@@ -1,7 +1,17 @@
 <script lang="ts">
+  import { browserStorage, deleteDraft, readDrafts } from '../lib/draft'
+  import { fmtDateTime, plural } from '../lib/format'
   import { SAMPLE_FILE, store } from '../lib/store.svelte'
 
   let input: HTMLInputElement
+
+  // Scope changes left unsaved in this browser: opening the same file again brings them back.
+  let drafts = $state(readDrafts(browserStorage()))
+
+  function forget(file: string) {
+    deleteDraft(browserStorage(), file)
+    drafts = readDrafts(browserStorage())
+  }
 
   function onPick(e: Event) {
     const file = (e.currentTarget as HTMLInputElement).files?.[0]
@@ -25,7 +35,24 @@
   </button>
   <input bind:this={input} type="file" accept=".json,application/json" hidden onchange={onPick} />
 
-  <p class="privacy">The file is read in your browser. It is not uploaded anywhere.</p>
+  <p class="privacy">
+    The file is read in your browser. It is not uploaded anywhere. Scope changes not downloaded yet are kept in this
+    browser until you download the file.
+  </p>
+
+  {#if drafts.length}
+    <div class="notice drafts" role="status">
+      <p><strong>Unsaved scope changes are kept in this browser.</strong> Open the same file again to get them back:</p>
+      <ul>
+        {#each drafts as d (d.file)}
+          <li>
+            <span><code>{d.name}</code> · {plural(Object.keys(d.edits).length, 'change')} · {fmtDateTime(d.saved_at)}</span>
+            <button class="btn ghost" onclick={() => forget(d.file)} title="Delete these changes from this browser">Forget</button>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
 
   <div class="alt">
     <button class="btn" onclick={() => store.loadUrl(`./${SAMPLE_FILE}`, SAMPLE_FILE)}>Try the sample data</button>
@@ -80,6 +107,25 @@
   .privacy {
     color: var(--muted);
     font-size: 13px;
+  }
+  .drafts {
+    display: block;
+    text-align: left;
+    font-size: 13.5px;
+  }
+  .drafts p {
+    margin: 0 0 6px;
+  }
+  .drafts ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .drafts li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
   }
   .alt {
     margin: 28px 0;
