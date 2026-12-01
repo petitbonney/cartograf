@@ -80,12 +80,14 @@ export interface RepoSpark {
   signals?: string[]
 }
 
-/** Set in the web UI; kept by the crawl. Absent means not decided yet, which counts as out of the migration. */
+/** Set in the web UI; kept by the crawl. Absent (or skipped) means not decided yet, which counts as out of the migration. */
 export interface Migration {
   in_scope: boolean
   reason?: string
   /** taken out with this framework, which it is under; putting the framework back in brings it back */
   framework?: string
+  /** skipped on the Scope page: still not decided (with in_scope false), left for a pass over the skipped repos */
+  skipped?: boolean
   updated_at?: string
 }
 

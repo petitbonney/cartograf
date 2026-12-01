@@ -162,7 +162,7 @@
           {@const canMigrate = migratable(r)}
           {@const inScope = canMigrate && store.inScope(r.path)}
           {@const migration = store.migrationOf(r.path)}
-          {@const undecided = canMigrate && !migration}
+          {@const undecided = canMigrate && store.decisionOf(r.path) === 'undecided'}
           <tr class:out={canMigrate && !inScope} class:undecided>
             <td class="check">
               {#if canMigrate}
@@ -178,7 +178,7 @@
               <a href={href(['repos', r.path])}><strong>{r.name}</strong></a>
               <div class="muted small">{r.group}</div>
               {#if undecided}
-                <div class="small muted">Not decided yet</div>
+                <div class="small muted">Not decided yet{migration?.skipped ? ' (skipped)' : ''}</div>
               {:else if canMigrate && !inScope}
                 <div class="small out-note">
                   {#if migration?.framework}

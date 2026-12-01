@@ -169,7 +169,7 @@ Each usage has `pom`, `artifact`, `via`, `declared`, `resolved`, `status`, and w
 
 ### Migration scope
 
-`repos.<path>.migration` is a decision, not a fact or a derived field: the web UI writes it, the crawl copies it forward, the analysis ignores it. A repo is in the migration only when `migration.in_scope` is `true`. Without `migration` it is undecided, which counts as out; `in_scope: false` means it was left out on purpose. Only repos whose Spark use is `yes` or `unknown` can be put in or left out.
+`repos.<path>.migration` is a decision, not a fact or a derived field: the web UI writes it, the crawl copies it forward, the analysis ignores it. A repo is in the migration only when `migration.in_scope` is `true`. Without `migration` it is undecided, which counts as out; `in_scope: false` means it was left out on purpose, unless `skipped` is `true`: skipped on the Scope page, still undecided. Only repos whose Spark use is `yes` or `unknown` can be put in or left out.
 
 Leaving a framework out also leaves out every undecided repo under it: the repos that use it, directly or through another framework. Those get `migration.framework`, the nearest framework out of the migration above them. Repos with a decision of their own keep it, and a framework that is in stops the cascade. Putting a framework in makes the repos it took out undecided again, and the ones under them in turn. Giving such a repo a reason makes it its own decision: it drops `framework` and stays out.
 

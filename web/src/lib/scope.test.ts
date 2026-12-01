@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ScopeEdits } from './download'
 import { buildModel } from './model'
-import { decision, sameScope, scopeChanges, scopeQueue, skip } from './scope'
+import { decision, isSkipped, sameScope, scopeChanges, scopeQueue, skippedRepos } from './scope'
 import type { Cartography, Migration, Repo, SparkUses } from './types'
 
 const NOW = '2026-11-30T12:00:00+01:00'
@@ -120,14 +120,29 @@ describe('sameScope', () => {
   })
 })
 
-describe('scopeQueue', () => {
-  const undecided = () => 'undecided' as const
+const SKIPPED: Migration = { in_scope: false, skipped: true, updated_at: NOW }
 
+describe('skipped', () => {
+  it('is still undecided, and not the same scope as undecided', () => {
+    expect(decision(SKIPPED)).toBe('undecided')
+    expect(isSkipped(SKIPPED)).toBe(true)
+    expect(isSkipped({ in_scope: false })).toBe(false)
+    expect(sameScope(null, SKIPPED)).toBe(false)
+    expect(sameScope({ in_scope: false, skipped: true }, SKIPPED)).toBe(true)
+  })
+
+  it('follows a framework out, like any undecided repo', () => {
+    const out = scopeChanges(model, state({ 'p/app-a': SKIPPED }), ['p/fw-a'], false, NOW)
+    expect(out['p/app-a']).toEqual({ in_scope: false, framework: 'p/fw-a', updated_at: NOW })
+  })
+})
+
+describe('scopeQueue', () => {
   it('puts frameworks first (most used first), then repositories, then those to review', () => {
     const reviewData: Cartography = { ...data, review: [{ type: 'pom_error', repo: 'p/app-a' }] }
     const m = buildModel(reviewData)
-    const q = scopeQueue(m, (p) => decision(reviewData.repos[p]?.migration), [])
-    expect(q).toEqual([
+    const q = scopeQueue(m, (p) => reviewData.repos[p]?.migration ?? null, null)
+    expect(q.map(({ path, stage }) => ({ path, stage }))).toEqual([
       { path: 'p/fw-a', stage: 'framework' },
       { path: 'p/fw-b', stage: 'framework' },
       { path: 'p/alone', stage: 'repo' },
@@ -137,17 +152,33 @@ describe('scopeQueue', () => {
     ]) // own-out is decided; no-spark and fw-c have no Spark
   })
 
-  it('brings skipped repos back at the end, in the order they were skipped', () => {
-    const q = scopeQueue(model, undecided, skip(skip(['p/fw-a'], 'p/alone'), 'p/fw-a'))
-    expect(q.slice(-2)).toEqual([
-      { path: 'p/alone', stage: 'skipped' },
-      { path: 'p/fw-a', stage: 'skipped' },
-    ])
-    expect(q[0].path).toBe('p/fw-b')
+  const skipped = state({ 'p/fw-a': SKIPPED, 'p/alone': SKIPPED })
+
+  it('leaves the skipped repos out of the first pass', () => {
+    const q = scopeQueue(model, skipped, null)
+    expect(q.map((i) => i.path)).not.toContain('p/fw-a')
+    expect(q.map((i) => i.path)).not.toContain('p/alone')
+    expect(q.every((i) => !i.skipped)).toBe(true)
+    expect(skippedRepos(model, skipped).sort()).toEqual(['p/alone', 'p/fw-a'])
   })
 
-  it('leaves out what is decided, skipped or not', () => {
-    const q = scopeQueue(model, (p) => (p === 'p/alone' ? 'in' : 'undecided'), ['p/alone'])
+  it('goes over the skipped repos after the rest, in the usual order, without the ones passed over', () => {
+    const q = scopeQueue(model, skipped, [])
+    expect(q.slice(-2)).toEqual([
+      { path: 'p/fw-a', stage: 'framework', skipped: true },
+      { path: 'p/alone', stage: 'repo', skipped: true },
+    ])
+    expect(scopeQueue(model, skipped, ['p/fw-a']).map((i) => i.path)).not.toContain('p/fw-a')
+  })
+
+  it('only the skipped repos are left once the rest is decided', () => {
+    const decided = (p: string) => (p === 'p/fw-a' || p === 'p/alone' ? SKIPPED : { in_scope: true })
+    expect(scopeQueue(model, decided, null)).toEqual([])
+    expect(scopeQueue(model, decided, []).map((i) => i.path)).toEqual(['p/fw-a', 'p/alone'])
+  })
+
+  it('leaves out what is decided', () => {
+    const q = scopeQueue(model, (p) => (p === 'p/alone' ? { in_scope: true } : null), [])
     expect(q.map((i) => i.path)).not.toContain('p/alone')
   })
 })

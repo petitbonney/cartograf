@@ -61,6 +61,7 @@ repos:
       in_scope: false              # true: in the migration; false: left out on purpose
       reason: "decommissioned"
       framework: grp/acme-framework  # only when left out with this framework (undecided again if it is put in)
+      skipped: true                # only when skipped on the Scope page: still undecided (in_scope false), for a later pass
       updated_at: "2026-11-30T10:14:57+01:00"
     tags:                          # frameworks only: release tags read because repos use them
       v3.4.0: {sha: "...", version: "3.4.0", maven: true, poms: [...]}

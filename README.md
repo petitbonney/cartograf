@@ -3,7 +3,7 @@
 Inventories the GitLab repositories in a Spark on-prem to cloud migration: which Maven repos use Spark, at which effective version, and which of them are in the migration.
 
 - A repo **uses Spark** when an `org.apache.spark:spark-*` artifact reaches it: declared in its own poms, inherited from a parent, or brought by a framework (or another crawled library) it depends on. Its **effective Spark version** follows Maven's rules as far as static data allows. Spark-related libraries (Delta, connectors) are reported as signals only.
-- Every Spark repo is **out of the migration** until someone puts it in. The web UI's **Scope** page goes through the undecided repos one card at a time (frameworks first, swipe or arrow keys); leaving a framework out also leaves out the undecided repos under it. The web UI downloads the updated file, named with the date and time, and the next crawl keeps the decisions.
+- Every Spark repo is **out of the migration** until someone puts it in. The web UI's **Scope** page goes through the undecided repos one card at a time (frameworks first, swipe or arrow keys); leaving a framework out also leaves out the undecided repos under it. Repos skipped there stay undecided and are saved as skipped, so whoever gets the file next can go over the skipped ones only. The web UI downloads the updated file, named with the date and time, and the next crawl keeps the decisions.
 - Only what the migration needs is kept: repos that use Spark (or may: not read yet, or Spark-related libraries), and the repos whose poms they need (parents, BOMs, frameworks, libraries). Non-Maven repos and Maven repos without Spark are left out of the file and read again on each run.
 
 Under this sits a map of Maven framework usage:
@@ -107,7 +107,7 @@ repos:       # per repo (keyed by path, matched across runs by project_id)
     uses: {grp/acme-framework: {main: ["3.4.0"]}}
     spark:                      # uses (yes|no|unknown), version, version_status, via, versions per branch,
                                 # scala, frameworks, signals
-    migration:                  # only once decided in the web UI: {in_scope: true|false, reason, framework, updated_at}
+    migration:                  # only once decided in the web UI: {in_scope: true|false, reason, framework, skipped, updated_at}
     tags:                       # frameworks only: poms read at release tags that repos use
     branches:
       main:

@@ -5,7 +5,7 @@
   import { fmtDate, fmtNum, plural } from '../lib/format'
   import { migratable, nameOf, reviewTitle, SPARK_USES, SPARK_VIA, type Model } from '../lib/model'
   import { href } from '../lib/router.svelte'
-  import { scopeChanges, scopeQueue, skip, STAGES, type Stage } from '../lib/scope'
+  import { scopeChanges, scopeQueue, skippedRepos, STAGES, type Stage } from '../lib/scope'
   import { store } from '../lib/store.svelte'
   import type { ReviewItem } from '../lib/types'
 
@@ -13,20 +13,33 @@
 
   // -- the queue (follows every scope change, undo included) --
 
-  const queue = $derived(scopeQueue(model, (p) => store.decisionOf(p), store.skipped))
+  const queue = $derived(scopeQueue(model, (p) => store.migrationOf(p), store.skippedPass))
   const current = $derived(queue[0] ?? null)
   const next = $derived(queue[1] ?? null)
   const row = $derived(current ? model.repoByPath.get(current.path)! : null)
 
   const total = $derived(model.repos.filter(migratable).length)
-  const decided = $derived(total - queue.length)
+  const undecided = $derived(model.repos.filter((r) => migratable(r) && store.decisionOf(r.path) === 'undecided').length)
+  const decided = $derived(total - undecided)
   const inCount = $derived(model.repos.filter((r) => migratable(r) && store.decisionOf(r.path) === 'in').length)
+  const skippedCount = $derived(skippedRepos(model, (p) => store.migrationOf(p)).length)
+  const inSkippedPass = $derived(store.skippedPass !== null)
   const left = $derived.by(() => {
-    const n: Record<Stage, number> = { framework: 0, repo: 0, review: 0, skipped: 0 }
+    const n: Record<Stage, number> = { framework: 0, repo: 0, review: 0 }
     for (const item of queue) n[item.stage]++
     return n
   })
-  const stageOrder: Stage[] = ['framework', 'repo', 'review', 'skipped']
+  const stageOrder: Stage[] = ['framework', 'repo', 'review']
+
+  /** Go over the skipped repos only (again, from the start). */
+  function reviewSkipped() {
+    store.skippedPass = []
+    last = null
+  }
+  function endSkippedPass() {
+    store.skippedPass = null
+    last = null
+  }
 
   // What taking the current framework out would also take out.
   const fwRow = $derived(current ? model.frameworkByPath.get(current.path) : undefined)
@@ -57,9 +70,13 @@
     const name = nameOf(path)
     leaving = kind
     const finish = () => {
-      if (kind === 'skip') {
-        store.skipped = skip(store.skipped, path)
-        last = { text: `Skipped ${name}: it comes back at the end`, undoable: false, edits: store.edits }
+      if (kind === 'skip' && current.skipped) {
+        // Passing over a skipped repo again: it stays skipped, and does not come back in this pass.
+        store.skippedPass = [...(store.skippedPass ?? []), path]
+        last = { text: `Left ${name} skipped`, undoable: false, edits: store.edits }
+      } else if (kind === 'skip') {
+        store.skip(path)
+        last = { text: `Skipped ${name}: it stays undecided, for a pass over the skipped repositories`, undoable: true, edits: store.edits }
       } else {
         const changed = store.setInScope([path], kind === 'in')
         const more = changed.filter((p) => p !== path).length
@@ -160,22 +177,37 @@
       <h1>Scope</h1>
       <p>
         Swipe right to put a repository in the Spark migration, left to leave it out. Until then, it stays out.
+        Skip the ones you cannot decide: they are saved as skipped, for someone else to go over.
       </p>
     </div>
     <div class="progress" aria-label="Progress">
-      <div class="count"><strong>{fmtNum(decided)}</strong> of {fmtNum(total)} decided · <strong>{fmtNum(inCount)}</strong> in</div>
+      <div class="count">
+        <strong>{fmtNum(decided)}</strong> of {fmtNum(total)} decided · <strong>{fmtNum(inCount)}</strong> in{skippedCount
+          ? ` · ${fmtNum(skippedCount)} skipped`
+          : ''}
+      </div>
       <div class="track"><span style:width="{total ? (decided / total) * 100 : 100}%"></span></div>
     </div>
   </div>
 
+  {#if inSkippedPass}
+    <p class="pass">
+      <span>Going over the <strong>skipped repositories</strong> only. Skipping one again leaves it skipped.</span>
+      <button class="btn ghost" onclick={endSkippedPass}>Stop</button>
+    </p>
+  {/if}
+
   <ol class="stages" aria-label="Order">
     {#each stageOrder as s (s)}
-      {#if s !== 'skipped' || left.skipped}
-        <li class:current={current?.stage === s} class:empty={!left[s]} title={STAGES[s].hint}>
-          {STAGES[s].label} <span class="num">{fmtNum(left[s])}</span>
-        </li>
-      {/if}
+      <li class:current={current?.stage === s} class:empty={!left[s]} title={STAGES[s].hint}>
+        {STAGES[s].label} <span class="num">{fmtNum(left[s])}</span>
+      </li>
     {/each}
+    {#if !inSkippedPass && skippedCount}
+      <li class="aside" title="skipped: they do not come back in this pass; go over them once every other repository is decided">
+        Skipped <span class="num">{fmtNum(skippedCount)}</span>
+      </li>
+    {/if}
   </ol>
 
   {#if current && row}
@@ -206,6 +238,7 @@
           <header>
             <div class="row">
               <span class="pill stage {current.stage}">{STAGES[current.stage].label}</span>
+              {#if current.skipped}<span class="pill skipped" title={row.repo.migration?.updated_at ? `skipped on ${fmtDate(row.repo.migration.updated_at)}` : undefined}>Skipped earlier</span>{/if}
               <KindBadge kind={row.kind} />
             </div>
             <h2 class="name">{row.name}</h2>
@@ -279,7 +312,7 @@
       <button class="act out" onclick={() => act('out')} aria-label="Leave out of the migration (left arrow)">
         <span class="icon" aria-hidden="true">✕</span>Out<kbd>←</kbd>
       </button>
-      <button class="act" onclick={() => act('skip')} aria-label="Skip for now (down arrow)">
+      <button class="act" onclick={() => act('skip')} aria-label="Skip: leave it undecided (down arrow)">
         Skip<kbd>↓</kbd>
       </button>
       <button class="act" onclick={openInGitLab} disabled={!row.webUrl} aria-label="Open in GitLab (up arrow)">
@@ -288,6 +321,28 @@
       <button class="act in" onclick={() => act('in')} aria-label="Put in the migration (right arrow)">
         <span class="icon" aria-hidden="true">✓</span>In<kbd>→</kbd>
       </button>
+    </div>
+  {:else if skippedCount}
+    <div class="card finished">
+      {#if inSkippedPass}
+        <h2>Every skipped repository is reviewed again</h2>
+        <p>
+          {plural(skippedCount, 'repository is', 'repositories are')} still skipped.
+          {#if store.pending}Download the file to keep your {plural(store.pending, 'change')}, and pass it on.{/if}
+        </p>
+      {:else}
+        <h2>Every repository is reviewed</h2>
+        <p>
+          <strong>{plural(skippedCount, 'repository', 'repositories')}</strong> skipped.
+          {#if store.pending}Download the file to keep your {plural(store.pending, 'change')} and pass it on: whoever opens it can go over the skipped ones only.{/if}
+        </p>
+      {/if}
+      <div class="row">
+        {#if store.pending}<button class="btn primary" onclick={() => store.download()}>Download JSON</button>{/if}
+        <button class="btn" class:primary={!store.pending} onclick={reviewSkipped}>
+          {inSkippedPass ? 'Go over them again' : `Go over the ${plural(skippedCount, 'skipped repository', 'skipped repositories')}`}
+        </button>
+      </div>
     </div>
   {:else}
     <div class="card finished">
@@ -363,6 +418,24 @@
   }
   .stages li.empty {
     opacity: 0.5;
+  }
+  .stages li.aside {
+    border-style: dashed;
+  }
+  .pass {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--warning-wash);
+    font-size: 13px;
+  }
+  .skipped {
+    background: var(--warning-wash);
+    color: var(--ink);
   }
 
   .deck {

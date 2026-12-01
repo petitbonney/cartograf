@@ -2,7 +2,7 @@ import { applyScopeEdits, downloadName, isoLocal, saveText, serialize, type Scop
 import { History } from './history'
 import { buildModel, type Model } from './model'
 import { parseCartography } from './parse'
-import { decision, sameScope, scopeChanges, type Decision } from './scope'
+import { decision, isSkipped, sameScope, scopeChanges, type Decision } from './scope'
 import type { Migration } from './types'
 
 /**
@@ -47,7 +47,7 @@ class DataStore {
     this.source = source
     this.error = null
     this.resetEdits()
-    this.skipped = []
+    this.skippedPass = null
   }
 
   /** Edits are relative to the loaded file: a new file starts a new history. */
@@ -90,8 +90,24 @@ class DataStore {
     return Object.keys(changes)
   }
 
-  /** Repos skipped on the Scope page, in the order they were skipped. They come back last. */
-  skipped = $state<string[]>([])
+  /**
+   * Skipping on the Scope page leaves an undecided repo undecided, marked as skipped in the
+   * file: it does not come back in this pass, and whoever opens the file next can go over the
+   * skipped repos only.
+   */
+  skip(path: string) {
+    const current = this.migrationOf(path)
+    if (decision(current) !== 'undecided' || isSkipped(current)) return
+    this.change(`Skipped ${path.split('/').pop()}`, () =>
+      this.record(path, { in_scope: false, skipped: true, updated_at: isoLocal(new Date()) }),
+    )
+  }
+
+  /**
+   * A pass on the Scope page over the skipped repos only, with the ones passed over in it
+   * (they stay skipped and do not come back). null: the first pass, without the skipped repos.
+   */
+  skippedPass = $state<string[] | null>(null)
 
   /**
    * Giving a reason takes an undecided repo out, and makes it the repo's own decision:
@@ -200,6 +216,7 @@ class DataStore {
   close() {
     if (!this.canReplace()) return
     this.resetEdits()
+    this.skippedPass = null
     this.model = null
     this.source = null
     this.error = null

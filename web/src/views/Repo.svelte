@@ -72,8 +72,11 @@
       {#if canMigrate && model.frameworkByPath.has(path)}
         <p class="muted small follow">Taking this framework out also takes out the undecided repositories that use it.</p>
       {/if}
-      {#if canMigrate && !migration}
-        <p class="small with-fw">Not decided yet: out of the migration until it is put in. <a href="#/scope">Decide on the Scope page</a></p>
+      {#if canMigrate && store.decisionOf(path) === 'undecided'}
+        <p class="small with-fw">
+          Not decided yet{migration?.skipped ? ' (skipped on the Scope page)' : ''}: out of the migration until it is put in.
+          <a href="#/scope">Decide on the Scope page</a>
+        </p>
       {/if}
       {#if canMigrate && !inScope && migration?.framework}
         <p class="small with-fw">
