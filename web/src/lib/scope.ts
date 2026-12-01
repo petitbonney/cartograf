@@ -103,12 +103,11 @@ export function scopeChanges(
 
 // -- the Scope page's queue --------------------------------------------------------
 
-export type Stage = 'framework' | 'repo' | 'review'
+export type Stage = 'framework' | 'repo'
 
 export const STAGES: Record<Stage, { label: string; hint: string }> = {
   framework: { label: 'Frameworks', hint: 'first: taking one out takes out the undecided repositories under it' },
-  repo: { label: 'Repositories', hint: 'repositories with nothing flagged for review' },
-  review: { label: 'To review', hint: 'repositories with review items: worth a closer look' },
+  repo: { label: 'Repositories', hint: 'the other repositories' },
 }
 
 export interface QueueItem {
@@ -120,7 +119,7 @@ export interface QueueItem {
 
 /**
  * The repos the Scope page shows, in order: frameworks (the most used first), then
- * repositories, then repositories with review items.
+ * the other repositories.
  *
  * The first pass shows the undecided repos that are not skipped. Skipped repos come up only
  * in a pass over the skipped ones (`skippedPass`: the skipped repos already passed over in it,
@@ -132,9 +131,8 @@ export function scopeQueue(
   skippedPass: string[] | null,
 ): QueueItem[] {
   const passed = new Set(skippedPass ?? [])
-  const stageOf = (p: string): Stage =>
-    model.frameworkByPath.has(p) ? 'framework' : model.repoByPath.get(p)!.review.length ? 'review' : 'repo'
-  const rank: Record<Stage, number> = { framework: 0, repo: 1, review: 2 }
+  const stageOf = (p: string): Stage => (model.frameworkByPath.has(p) ? 'framework' : 'repo')
+  const rank: Record<Stage, number> = { framework: 0, repo: 1 }
   const users = (p: string) => model.frameworkByPath.get(p)?.users.length ?? 0
   const items: QueueItem[] = []
   for (const r of model.repos) {

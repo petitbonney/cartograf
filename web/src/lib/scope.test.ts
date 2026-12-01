@@ -138,7 +138,7 @@ describe('skipped', () => {
 })
 
 describe('scopeQueue', () => {
-  it('puts frameworks first (most used first), then repositories, then those to review', () => {
+  it('puts frameworks first (most used first), then repositories, review items or not', () => {
     const reviewData: Cartography = { ...data, review: [{ type: 'pom_error', repo: 'p/app-a' }] }
     const m = buildModel(reviewData)
     const q = scopeQueue(m, (p) => reviewData.repos[p]?.migration ?? null, null)
@@ -146,9 +146,9 @@ describe('scopeQueue', () => {
       { path: 'p/fw-a', stage: 'framework' },
       { path: 'p/fw-b', stage: 'framework' },
       { path: 'p/alone', stage: 'repo' },
+      { path: 'p/app-a', stage: 'repo' },
       { path: 'p/app-c', stage: 'repo' },
       { path: 'p/app-d', stage: 'repo' },
-      { path: 'p/app-a', stage: 'review' },
     ]) // own-out is decided; no-spark and fw-c have no Spark
   })
 

@@ -25,11 +25,11 @@
   const skippedCount = $derived(skippedRepos(model, (p) => store.migrationOf(p)).length)
   const inSkippedPass = $derived(store.skippedPass !== null)
   const left = $derived.by(() => {
-    const n: Record<Stage, number> = { framework: 0, repo: 0, review: 0 }
+    const n: Record<Stage, number> = { framework: 0, repo: 0 }
     for (const item of queue) n[item.stage]++
     return n
   })
-  const stageOrder: Stage[] = ['framework', 'repo', 'review']
+  const stageOrder: Stage[] = ['framework', 'repo']
 
   /** Go over the skipped repos only (again, from the start). */
   function reviewSkipped() {
@@ -513,10 +513,6 @@
   }
   .stage.framework {
     background: color-mix(in srgb, var(--kind-framework) 16%, transparent);
-    color: var(--ink);
-  }
-  .stage.review {
-    background: var(--warning-wash);
     color: var(--ink);
   }
   .impact {
