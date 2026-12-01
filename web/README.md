@@ -2,21 +2,21 @@
 
 A static page for exploring cartograf's output file. Built with Vite, Svelte 5 and TypeScript; no runtime dependencies.
 
-- **Overview**: the Spark migration scope (Spark repos, in and out of the migration, Spark versions, how Spark comes in), then counts, repositories by kind, framework health, review summary, last-run stats.
+- **Overview**: the Spark migration scope (Spark repos, in the migration, not decided yet, left out, Spark versions, how Spark comes in), then counts, repositories by kind, framework health, review summary, last-run stats.
 - **Frameworks**: latest version and the versions in use, with how many repositories are on each, and the Spark version of each framework release.
-- **Repositories**: Spark repositories by default. Filter by Spark use, migration scope, Spark version, path, group, kind, framework and version health. A checkbox per repository puts it in or out of the migration; the header checkbox does it for every repository shown. Each repository has a detail page with its Spark usage per branch (where it comes from, declared → resolved), the migration toggle with an optional reason, every framework link, and links to GitLab.
-- **Matrix**: repositories × frameworks, coloured by version health, Spark repositories by default. `≠` marks a branch that uses other versions.
+- **Repositories**: every repository in the file by default. Filter by Spark use, migration scope (in, out, not decided yet), Spark version, path, group, kind, framework and version health. A checkbox per repository puts it in or out of the migration; the header checkbox does it for every repository shown. Each repository has a detail page with its Spark usage per branch (where it comes from, declared → resolved), the migration toggle with an optional reason, every framework link, and links to GitLab.
+- **Scope**: the undecided repositories, one card at a time: frameworks first (the most used first), then repositories, then repositories with review items, then the ones skipped earlier. Swipe the card (or drag it with the mouse) right to put it in the migration, left to leave it out. Keys: **→** in, **←** out, **↓** skip (it comes back at the end), **↑** open in GitLab. Leaving a framework out also leaves out the undecided repositories under it, so they don't come up. The card shows the Spark version and how it comes in, the frameworks used, the branches and any review items.
 - **Review**: the review queue grouped by type, most useful first.
 
 Filters live in the URL (`#/repos?fw=platform/acme-framework&health=behind`), so a view can be shared as a link.
 
 ## Migration scope and download
 
-Every Spark repository, and every repository not read yet, is in the migration until it is unchecked. Changes stay in the page until you click **Download JSON**. That writes the whole file with the changes as `cartography-YYYY-MM-DDTHH-MM.json` (local time), then carries on from it. The header counts unsaved changes, and the page asks before closing, or before opening another file, while some are unsaved.
+Every Spark repository, and every repository not read yet, is out of the migration until it is put in, on the Scope page or with its checkbox. Changes stay in the page until you click **Download JSON**. That writes the whole file with the changes as `cartography-YYYY-MM-DDTHH-MM.json` (local time), then carries on from it. The header counts unsaved changes, and the page asks before closing, or before opening another file, while some are unsaved.
 
-**Ctrl+Z** (**Cmd+Z** on macOS) undoes the last scope change, a header checkbox or a framework with the repos under it counting as one change; **Ctrl+Shift+Z** or **Ctrl+Y** redoes it. A notice at the bottom says what was undone. In a text field these keys keep their usual meaning. The history starts again when you open a file or download.
+**Ctrl+Z** (**Cmd+Z** on macOS) undoes the last scope change, a header checkbox, a swipe, or a framework with the repos under it counting as one change; **Ctrl+Shift+Z** or **Ctrl+Y** redoes it. A notice at the bottom says what was undone. In a text field these keys keep their usual meaning. The history starts again when you open a file or download.
 
-Only exclusions are stored, as `repos.<path>.migration: {in_scope: false, reason, updated_at}`. The download uses the CLI's exact formatting, so it diffs cleanly. Pass it to the next run with `--output`: the crawl keeps the flags, renamed and gone repos included.
+Only decisions are stored, as `repos.<path>.migration: {in_scope: true|false, reason, framework, updated_at}`; a repository without one is undecided. The download uses the CLI's exact formatting, so it diffs cleanly. Pass it to the next run with `--output`: the crawl keeps the flags, renamed and gone repos included.
 
 Version health compares each framework link with the framework's latest version: up to date, behind, unresolved (no version found), or not comparable (ranges, or versions that can't be ordered).
 

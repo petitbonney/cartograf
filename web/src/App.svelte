@@ -11,7 +11,7 @@
   import FrameworkView from './views/Framework.svelte'
   import Repos from './views/Repos.svelte'
   import RepoView from './views/Repo.svelte'
-  import Matrix from './views/Matrix.svelte'
+  import Scope from './views/Scope.svelte'
   import Review from './views/Review.svelte'
 
   onMount(() => {
@@ -58,7 +58,7 @@
   const title = $derived.by(() => {
     const s = router.section
     const name = router.rest ? router.rest : ''
-    const label = { frameworks: 'Frameworks', repos: 'Repositories', matrix: 'Matrix', review: 'Review' }[s] ?? 'Overview'
+    const label = { scope: 'Scope', frameworks: 'Frameworks', repos: 'Repositories', review: 'Review' }[s] ?? 'Overview'
     return `${name || label} · cartograf`
   })
 </script>
@@ -97,8 +97,8 @@
         <RepoView model={store.model} path={router.rest} />
       {:else if router.section === 'repos'}
         <Repos model={store.model} />
-      {:else if router.section === 'matrix'}
-        <Matrix model={store.model} />
+      {:else if router.section === 'scope'}
+        <Scope model={store.model} />
       {:else if router.section === 'review'}
         <Review model={store.model} />
       {:else}

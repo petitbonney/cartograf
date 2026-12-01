@@ -16,7 +16,9 @@ def test_missing_token_fails_clearly(tmp_path, monkeypatch, caplog):
 def test_analyze_only_from_stored_facts(tmp_path, capsys):
     state = make_state({
         "grp/x-framework": {"main": {"pom.xml": pom("x", g="x", v="3.10")}},
-        "grp/app": {"main": {"pom.xml": pom("app", g="a", v="1", deps=("x:x:3.10",))}},
+        "grp/app": {"main": {"pom.xml": pom("app", g="a", v="1",
+                                            deps=("x:x:3.10", "org.apache.spark:spark-sql_2.12:3.5.1"))}},
+        "grp/no-spark": {"main": {"pom.xml": pom("ns", g="n", v="1")}},
     })
     out = tmp_path / "cartography.json"
     store.save(out, state)
@@ -26,7 +28,9 @@ def test_analyze_only_from_stored_facts(tmp_path, capsys):
     [lk] = data["repos"]["grp/app"]["branches"]["main"]["framework_links"]
     assert lk["resolved"] == "3.10" and isinstance(lk["resolved"], str)
     assert '"resolved": "3.10"' in text
-    assert "linked" in capsys.readouterr().out
+    assert "grp/no-spark" not in data["repos"]  # Maven, no Spark: not kept
+    printed = capsys.readouterr().out
+    assert "linked" in printed and "1 Maven repos without Spark" in printed
 
 
 def test_yaml_output_is_refused(tmp_path, caplog):

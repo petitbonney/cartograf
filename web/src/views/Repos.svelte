@@ -21,14 +21,13 @@
 
   let { model }: { model: Model } = $props()
 
-  // Only Spark repositories by default: the migration is about them.
   const filter = $derived({
     q: router.param('q'),
     group: router.param('group'),
     kind: router.param('kind'),
     framework: router.param('fw'),
     health: router.param('health'),
-    spark: router.param('spark') || 'yes',
+    spark: router.param('spark'),
     scope: router.param('scope'),
     sparkVersion: router.param('sv'),
   })
@@ -50,10 +49,10 @@
     },
   }
   const rows = $derived(
-    filterRepos(model.repos, filter, (p) => store.inScope(p)).sort(sorters[sort] ?? sorters.name),
+    filterRepos(model.repos, filter, (p) => store.decisionOf(p)).sort(sorters[sort] ?? sorters.name),
   )
   const active = $derived(
-    Object.entries(filter).some(([k, v]) => (k === 'spark' ? v !== 'yes' : Boolean(v))),
+    Object.values(filter).some(Boolean),
   )
 
   // The header checkbox acts on the rows shown that can be in the migration.
@@ -97,16 +96,16 @@
 
   <div class="filters">
     <input type="search" placeholder="Filter by path…" aria-label="Filter by path" value={filter.q} oninput={setQ} />
-    <select aria-label="Spark" value={filter.spark} onchange={(e) => router.setQuery({ spark: e.currentTarget.value === 'yes' ? undefined : e.currentTarget.value })}>
+    <select aria-label="Spark" value={filter.spark} onchange={(e) => router.setQuery({ spark: e.currentTarget.value })}>
+      <option value="">All repositories</option>
       <option value="yes">Spark repositories ({model.totals.spark.yes})</option>
       <option value="unknown">Spark unknown ({model.totals.spark.unknown})</option>
-      <option value="no">Without Spark ({model.totals.spark.no})</option>
-      <option value="all">All repositories</option>
     </select>
     <select aria-label="Migration scope" value={filter.scope} onchange={(e) => router.setQuery({ scope: e.currentTarget.value })}>
       <option value="">In or out of the migration</option>
       <option value="in">In the migration</option>
       <option value="out">Out of the migration</option>
+      <option value="todo">Not decided yet</option>
     </select>
     <select aria-label="Group" value={filter.group} onchange={(e) => router.setQuery({ group: e.currentTarget.value })}>
       <option value="">All groups</option>
@@ -163,7 +162,8 @@
           {@const canMigrate = migratable(r)}
           {@const inScope = canMigrate && store.inScope(r.path)}
           {@const migration = store.migrationOf(r.path)}
-          <tr class:out={canMigrate && !inScope}>
+          {@const undecided = canMigrate && !migration}
+          <tr class:out={canMigrate && !inScope} class:undecided>
             <td class="check">
               {#if canMigrate}
                 <input
@@ -177,7 +177,9 @@
             <td>
               <a href={href(['repos', r.path])}><strong>{r.name}</strong></a>
               <div class="muted small">{r.group}</div>
-              {#if canMigrate && !inScope}
+              {#if undecided}
+                <div class="small muted">Not decided yet</div>
+              {:else if canMigrate && !inScope}
                 <div class="small out-note">
                   {#if migration?.framework}
                     Out of the migration with <a href={href(['frameworks', migration.framework])}>{nameOf(migration.framework)}</a>
@@ -251,6 +253,9 @@
   }
   tr.out td:not(.check) {
     opacity: 0.55;
+  }
+  tr.undecided td:not(.check) {
+    opacity: 0.8;
   }
   .out-note {
     color: var(--ink-2);

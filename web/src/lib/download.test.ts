@@ -29,16 +29,16 @@ describe('applyScopeEdits', () => {
 
   it('sets and removes migration flags without touching the original', () => {
     const out = applyScopeEdits(data, {
-      'data/ingest': { in_scope: false, reason: 'next wave', updated_at: '2026-11-30T10:00:00+01:00' },
+      'data/reporting': { in_scope: false, reason: 'next wave', updated_at: '2026-11-30T10:00:00+01:00' },
       'data/legacy-batch': null,
       'no/such-repo': null,
     })
-    expect(out.repos['data/ingest'].migration).toEqual({ in_scope: false, reason: 'next wave', updated_at: '2026-11-30T10:00:00+01:00' })
+    expect(out.repos['data/reporting'].migration).toEqual({ in_scope: false, reason: 'next wave', updated_at: '2026-11-30T10:00:00+01:00' })
     expect(out.repos['data/legacy-batch']).not.toHaveProperty('migration')
     expect(out.repos).not.toHaveProperty('no/such-repo')
     expect(data.repos['data/legacy-batch'].migration?.in_scope).toBe(false)
-    expect(data.repos['data/ingest'].migration).toBeUndefined()
-    expect(out.repos['data/reporting']).toBe(data.repos['data/reporting'])
+    expect(data.repos['data/reporting'].migration).toBeUndefined()
+    expect(out.repos['data/ingest']).toBe(data.repos['data/ingest'])
   })
 })
 

@@ -3,12 +3,13 @@
 Inventories the GitLab repositories in a Spark on-prem to cloud migration: which Maven repos use Spark, at which effective version, and which of them are in the migration.
 
 - A repo **uses Spark** when an `org.apache.spark:spark-*` artifact reaches it: declared in its own poms, inherited from a parent, or brought by a framework (or another crawled library) it depends on. Its **effective Spark version** follows Maven's rules as far as static data allows. Spark-related libraries (Delta, connectors) are reported as signals only.
-- Every Spark repo is **in the migration** by default. The web UI takes repos out (with an optional reason; the repos under a framework follow it) and downloads the updated file, named with the date and time. The flags are kept by the next crawl.
+- Every Spark repo is **out of the migration** until someone puts it in. The web UI's **Scope** page goes through the undecided repos one card at a time (frameworks first, swipe or arrow keys); leaving a framework out also leaves out the undecided repos under it. The web UI downloads the updated file, named with the date and time, and the next crawl keeps the decisions.
+- Only what the migration needs is kept: repos that use Spark (or may: not read yet, or Spark-related libraries), and the repos whose poms they need (parents, BOMs, frameworks, libraries). Non-Maven repos and Maven repos without Spark are left out of the file and read again on each run.
 
 Under this sits a map of Maven framework usage:
 
 - A **framework** is a repository whose name ends with a given suffix (e.g. `-framework`).
-- Every other repo in the given groups is classified as **linked** (uses at least one framework, with the version it uses), **adhoc** (Maven, no framework), **non-maven**, **unknown** (the GitLab API failed and nothing was read yet), or **gone** (no longer visible).
+- Every other repo in the given groups is classified as **linked** (uses at least one framework, with the version it uses), **adhoc** (Maven, no framework), **non-maven**, **unknown** (the GitLab API failed and nothing was read yet), or **gone** (no longer visible). Repos the migration does not need are then dropped (see above).
 - Links are found by Maven coordinates (`groupId:artifactId`) published by the framework repos: `parent`, `bom` (import), `dependency`, `plugin`, and `inherited` (through an intermediate parent pom from another repo, e.g. a corporate parent).
 - When repos use an older framework release than its branches, that release's poms are read at its tag, so its parent, BOM and Spark version resolve.
 - Static `pom.xml` parsing only, read through the GitLab API. Nothing is cloned or executed, and Maven is not run.
@@ -106,7 +107,7 @@ repos:       # per repo (keyed by path, matched across runs by project_id)
     uses: {grp/acme-framework: {main: ["3.4.0"]}}
     spark:                      # uses (yes|no|unknown), version, version_status, via, versions per branch,
                                 # scala, frameworks, signals
-    migration:                  # only when taken out in the web UI: {in_scope: false, reason, framework, updated_at}
+    migration:                  # only once decided in the web UI: {in_scope: true|false, reason, framework, updated_at}
     tags:                       # frameworks only: poms read at release tags that repos use
     branches:
       main:
@@ -147,10 +148,9 @@ review:      # items that need a human look
 
 [web/](web/) is a static web UI for the output file. It shows:
 
-- the Spark migration scope, with a checkbox per repo and a **Download JSON** button for the updated file
+- the Spark migration scope: a **Scope** page to decide repo by repo (swipe or arrow keys), a checkbox per repo, and a **Download JSON** button for the updated file
 - Spark versions and how Spark comes in
 - frameworks and the versions in use
-- a repo × framework matrix
 - per-repo details with links to GitLab
 - the review queue It is plain files after the build, so it can be hosted on GitHub Pages or GitLab Pages. See [web/README.md](web/README.md).
 
@@ -171,4 +171,4 @@ The page opens a `cartography.json` you choose or drop on it. The file is read i
 
 Web UI: see [web/README.md](web/README.md).
 
-Code map: [gitlab_client.py](cartograf/gitlab_client.py) (HTTP, pagination, retry) · [pom_parser.py](cartograf/pom_parser.py) · [resolver.py](cartograf/resolver.py) (parent chain, properties, management, versions) · [analyze.py](cartograf/analyze.py) (links, classification, review) · [spark.py](cartograf/spark.py) (Spark usage and version) · [crawl.py](cartograf/crawl.py) (inventory, branch selection, incremental fetch) · [store.py](cartograf/store.py) (deterministic JSON, atomic write) · [cli.py](cartograf/cli.py).
+Code map: [gitlab_client.py](cartograf/gitlab_client.py) (HTTP, pagination, retry) · [pom_parser.py](cartograf/pom_parser.py) · [resolver.py](cartograf/resolver.py) (parent chain, properties, management, versions) · [analyze.py](cartograf/analyze.py) (links, classification, review) · [spark.py](cartograf/spark.py) (Spark usage and version) · [prune.py](cartograf/prune.py) (which repos are kept) · [crawl.py](cartograf/crawl.py) (inventory, branch selection, incremental fetch) · [store.py](cartograf/store.py) (deterministic JSON, atomic write) · [cli.py](cartograf/cli.py).

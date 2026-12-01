@@ -58,6 +58,7 @@
     {@const canMigrate = migratable(row)}
     {@const migration = store.migrationOf(path)}
     {@const inScope = canMigrate && store.inScope(path)}
+    {#if canMigrate || spark?.signals?.length}
     <section class="card spark" class:out={canMigrate && !inScope}>
       <header>
         <h2>Spark migration</h2>
@@ -69,11 +70,14 @@
         {/if}
       </header>
       {#if canMigrate && model.frameworkByPath.has(path)}
-        <p class="muted small follow">The repositories that use this framework follow it in or out of the migration.</p>
+        <p class="muted small follow">Taking this framework out also takes out the undecided repositories that use it.</p>
+      {/if}
+      {#if canMigrate && !migration}
+        <p class="small with-fw">Not decided yet: out of the migration until it is put in. <a href="#/scope">Decide on the Scope page</a></p>
       {/if}
       {#if canMigrate && !inScope && migration?.framework}
         <p class="small with-fw">
-          Taken out with the framework <a href={href(['frameworks', migration.framework])}>{migration.framework}</a>: it comes back in with it.
+          Taken out with the framework <a href={href(['frameworks', migration.framework])}>{migration.framework}</a>: putting the framework in makes it undecided again.
         </p>
       {/if}
       {#if canMigrate && !inScope}
@@ -89,11 +93,10 @@
         </label>
       {/if}
       <dl class="facts">
-        <dt>Spark</dt>
-        <dd title={SPARK_USES[row.sparkUses].hint}>
-          {SPARK_USES[row.sparkUses].label}
-          {#if !canMigrate && !row.gone}<span class="muted">· not part of the migration</span>{/if}
-        </dd>
+        {#if canMigrate}
+          <dt>Spark</dt>
+          <dd title={SPARK_USES[row.sparkUses].hint}>{SPARK_USES[row.sparkUses].label}</dd>
+        {/if}
         {#if spark?.uses === 'yes'}
           <dt>Version</dt>
           <dd class="row">
@@ -126,6 +129,7 @@
         {/if}
       </dl>
     </section>
+    {/if}
 
     <div class="grid cols-2 top">
       <section class="card">

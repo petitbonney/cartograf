@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fmtDate } from '../lib/format'
+  import { migratable } from '../lib/model'
   import { router } from '../lib/router.svelte'
   import { store } from '../lib/store.svelte'
 
@@ -9,9 +10,14 @@
     { section: '', label: 'Overview' },
     { section: 'frameworks', label: 'Frameworks' },
     { section: 'repos', label: 'Repositories' },
-    { section: 'matrix', label: 'Matrix' },
+    { section: 'scope', label: 'Scope' },
     { section: 'review', label: 'Review' },
   ]
+
+  // Repos still to decide on the Scope page.
+  const undecided = $derived(
+    store.model ? store.model.repos.filter((r) => migratable(r) && store.decisionOf(r.path) === 'undecided').length : 0,
+  )
 
   function onPick(e: Event) {
     const file = (e.currentTarget as HTMLInputElement).files?.[0]
@@ -33,6 +39,9 @@
             {item.label}
             {#if item.section === 'review' && store.model.totals.reviewItems}
               <span class="count">{store.model.totals.reviewItems}</span>
+            {/if}
+            {#if item.section === 'scope' && undecided}
+              <span class="count todo" title="Not decided yet">{undecided}</span>
             {/if}
           </a>
         {/each}
@@ -125,6 +134,9 @@
     border-radius: 999px;
     background: var(--warning-wash);
     color: var(--ink);
+  }
+  .count.todo {
+    background: var(--accent-wash);
   }
   .right {
     margin-left: auto;

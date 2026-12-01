@@ -14,7 +14,7 @@ How cartograf works and why it is built this way. For installing and running it,
 
 ## In one paragraph
 
-cartograf draws the scope of a Spark on-prem to cloud migration. It finds which Maven repos use Spark, directly or through a framework, and at which effective version. Every Spark repo is in the migration until someone takes it out in the web UI, and the flag is kept across runs.
+cartograf draws the scope of a Spark on-prem to cloud migration. It finds which Maven repos use Spark, directly or through a framework, and at which effective version. Every Spark repo is out of the migration until someone puts it in from the web UI, and the decision is kept across runs. Repos the migration has no use for (non-Maven, or Maven without Spark and needed by no Spark repo) are not kept in the file.
 
 Some GitLab repositories are "frameworks": their name ends with a common suffix (e.g. `-framework`). cartograf lists every project in the given groups, reads each one's `pom.xml` files through the GitLab API (default branch plus the most recently committed branch), and finds which repos use which framework, and at which version, by matching the Maven coordinates the framework repos publish. It writes one JSON file that is both the report and the state for the next, incremental run. Nothing is cloned, built, or executed.
 

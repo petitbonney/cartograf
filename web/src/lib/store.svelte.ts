@@ -2,7 +2,7 @@ import { applyScopeEdits, downloadName, isoLocal, saveText, serialize, type Scop
 import { History } from './history'
 import { buildModel, type Model } from './model'
 import { parseCartography } from './parse'
-import { sameScope, scopeChanges } from './scope'
+import { decision, sameScope, scopeChanges, type Decision } from './scope'
 import type { Migration } from './types'
 
 /**
@@ -47,6 +47,7 @@ class DataStore {
     this.source = source
     this.error = null
     this.resetEdits()
+    this.skipped = []
   }
 
   /** Edits are relative to the loaded file: a new file starts a new history. */
@@ -69,30 +70,40 @@ class DataStore {
     return this.model?.data.repos[path]?.migration ?? null
   }
 
-  /** Every repo is in the migration unless it was explicitly taken out. */
+  /** A repo is out of the migration until it is put in. */
   inScope(path: string): boolean {
-    return this.migrationOf(path)?.in_scope !== false
+    return this.migrationOf(path)?.in_scope === true
   }
 
-  /** Repos under a framework follow it in or out (see scopeChanges). */
-  setInScope(paths: string[], inScope: boolean) {
-    if (!this.model) return
+  decisionOf(path: string): Decision {
+    return decision(this.migrationOf(path))
+  }
+
+  /** Repos under a framework follow it out (see scopeChanges). Returns the repos it changed. */
+  setInScope(paths: string[], inScope: boolean): string[] {
+    if (!this.model) return []
     const changes = scopeChanges(this.model, (p) => this.migrationOf(p), paths, inScope, isoLocal(new Date()))
     const what = paths.length === 1 ? paths[0].split('/').pop() : `${paths.length} repositories`
-    this.change(inScope ? `Put ${what} back in the migration` : `Took ${what} out of the migration`, () => {
+    this.change(inScope ? `Put ${what} in the migration` : `Took ${what} out of the migration`, () => {
       for (const [path, next] of Object.entries(changes)) this.record(path, next)
     })
+    return Object.keys(changes)
   }
 
-  /** Giving a reason makes it the repo's own decision: it no longer follows its framework back in. */
+  /** Repos skipped on the Scope page, in the order they were skipped. They come back last. */
+  skipped = $state<string[]>([])
+
+  /**
+   * Giving a reason takes an undecided repo out, and makes it the repo's own decision:
+   * it no longer follows its framework.
+   */
   setReason(path: string, reason: string) {
     const current = this.migrationOf(path)
-    if (current?.in_scope !== false) return
+    if (current?.in_scope === true) return
     const r = reason.trim()
-    if (r === (current.reason ?? '')) return
-    const { reason: _old, framework: _fw, ...rest } = current
+    if (r === (current?.reason ?? '')) return
     this.change(`Changed the reason for ${path.split('/').pop()}`, () =>
-      this.record(path, { ...rest, ...(r ? { reason: r } : {}), updated_at: isoLocal(new Date()) }),
+      this.record(path, { in_scope: false, ...(r ? { reason: r } : {}), updated_at: isoLocal(new Date()) }),
     )
   }
 

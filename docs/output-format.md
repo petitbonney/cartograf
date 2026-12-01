@@ -57,10 +57,10 @@ repos:
       scala: ["2.12"]
       frameworks: [grp/acme-framework]
       signals: ["io.delta:delta-core_2.12"]
-    migration:                     # a decision made in the web UI; only when out of the migration
-      in_scope: false
+    migration:                     # a decision made in the web UI; none means undecided (out)
+      in_scope: false              # true: in the migration; false: left out on purpose
       reason: "decommissioned"
-      framework: grp/acme-framework  # only when taken out with this framework (it comes back in with it)
+      framework: grp/acme-framework  # only when left out with this framework (undecided again if it is put in)
       updated_at: "2026-11-30T10:14:57+01:00"
     tags:                          # frameworks only: release tags read because repos use them
       v3.4.0: {sha: "...", version: "3.4.0", maven: true, poms: [...]}

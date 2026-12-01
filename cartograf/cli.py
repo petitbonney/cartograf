@@ -20,6 +20,7 @@ from .crawl import (
 )
 from .gitlab_client import AuthError, GitLabClient, GitLabError
 from .progress import LogHandler
+from .prune import prune
 
 log = logging.getLogger("cartograf")
 
@@ -97,9 +98,9 @@ def main(argv: list[str] | None = None) -> int:
             log.error("--analyze-only needs an existing %s with stored facts", output)
             return 2
         meta["generated_at"] = now.isoformat(timespec="seconds")
-        analyze(state)
+        dropped = analyze_and_prune(state)
         store.save(output, state)
-        print_summary(state, None, output)
+        print_summary(state, None, output, dropped)
         return 0
 
     groups = read_groups(args, meta)
@@ -182,10 +183,21 @@ def main(argv: list[str] | None = None) -> int:
             },
         }
     )
-    analyze(new_state)
+    dropped = analyze_and_prune(new_state)
+    m["last_run"]["dropped"] = dropped
     store.save(output, new_state)
-    print_summary(new_state, stats, output)
+    print_summary(new_state, stats, output, dropped)
     return 0
+
+
+def analyze_and_prune(state: dict) -> dict[str, int]:
+    """Analyze, drop the repos the migration has no use for (see prune.py), and analyze
+    again so the frameworks, the review list and the counts describe what is kept."""
+    analyze(state)
+    dropped = prune(state)
+    if any(dropped.values()):
+        analyze(state)
+    return dropped
 
 
 def read_used_releases(client, state: dict, cfg: CrawlConfig, stats, rounds: int = 3) -> None:
@@ -203,7 +215,7 @@ def read_used_releases(client, state: dict, cfg: CrawlConfig, stats, rounds: int
             return
 
 
-def print_summary(state: dict, stats, output: Path) -> None:
+def print_summary(state: dict, stats, output: Path, dropped: dict | None = None) -> None:
     meta = state["meta"]
     c = meta.get("counts", {})
     lines = [
@@ -215,12 +227,15 @@ def print_summary(state: dict, stats, output: Path) -> None:
             unknown=f", {c['unknown']} unknown" if c.get("unknown") else "",
         ),
     ]
-    out_of_scope = sum(1 for r in (state.get("repos") or {}).values()
-                       if (r.get("spark") or {}).get("uses") == "yes"
-                       and (r.get("migration") or {}).get("in_scope") is False)
+    if dropped and any(dropped.values()):
+        lines.append(f"Not kept: {dropped['no_spark']} Maven repos without Spark, "
+                     f"{dropped['non_maven']} non-Maven repos")
+    in_scope = sum(1 for r in (state.get("repos") or {}).values()
+                   if (r.get("spark") or {}).get("uses") == "yes"
+                   and (r.get("migration") or {}).get("in_scope") is True)
     lines.append(f"Spark: {c.get('spark', 0)} repos use Spark"
                  + (f", {c['spark_unknown']} unknown" if c.get("spark_unknown") else "")
-                 + (f"; {out_of_scope} of them out of the migration scope" if out_of_scope else ""))
+                 + f"; {in_scope} of them in the migration scope")
     if stats is not None:
         lines.append(f"Branches: {stats.branches} selected, {stats.fetched} fetched, "
                      f"{stats.reused} unchanged (skipped), {stats.errors} errors; "

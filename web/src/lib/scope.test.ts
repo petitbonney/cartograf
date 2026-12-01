@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ScopeEdits } from './download'
 import { buildModel } from './model'
-import { sameScope, scopeChanges } from './scope'
+import { decision, sameScope, scopeChanges, scopeQueue, skip } from './scope'
 import type { Cartography, Migration, Repo, SparkUses } from './types'
 
 const NOW = '2026-11-30T12:00:00+01:00'
@@ -70,15 +70,34 @@ describe('scopeChanges', () => {
     expect(scopeChanges(model, state(), ['p/alone'], false, NOW)).toEqual({ 'p/alone': { in_scope: false, updated_at: NOW } })
   })
 
-  it('brings back the repos a framework took out, and only those', () => {
-    const out = scopeChanges(model, state(), ['p/fw-a'], false, NOW)
-    const back = scopeChanges(model, state(out), ['p/fw-a'], true, NOW)
-    expect(back).toEqual({ 'p/fw-a': null, 'p/app-a': null, 'p/fw-b': null, 'p/app-c': null, 'p/app-d': null })
+  it('puts a repo in', () => {
+    expect(scopeChanges(model, state(), ['p/alone'], true, NOW)).toEqual({ 'p/alone': { in_scope: true, updated_at: NOW } })
   })
 
-  it('brings back what a sub-framework took out when only it comes back', () => {
+  it('leaves undecided again the repos a framework took out, and only those', () => {
     const out = scopeChanges(model, state(), ['p/fw-a'], false, NOW)
-    expect(scopeChanges(model, state(out), ['p/fw-b'], true, NOW)).toEqual({ 'p/fw-b': null, 'p/app-c': null })
+    const back = scopeChanges(model, state(out), ['p/fw-a'], true, NOW)
+    expect(back).toEqual({
+      'p/fw-a': { in_scope: true, updated_at: NOW },
+      'p/app-a': null,
+      'p/fw-b': null,
+      'p/app-c': null,
+      'p/app-d': null,
+    })
+  })
+
+  it('leaves undecided again what a sub-framework took out when only it is put in', () => {
+    const out = scopeChanges(model, state(), ['p/fw-a'], false, NOW)
+    expect(scopeChanges(model, state(out), ['p/fw-b'], true, NOW)).toEqual({
+      'p/fw-b': { in_scope: true, updated_at: NOW },
+      'p/app-c': null,
+    })
+  })
+
+  it('does not take out repos already put in, nor the repos under a framework put in', () => {
+    const edits: ScopeEdits = { 'p/app-a': { in_scope: true }, 'p/fw-b': { in_scope: true } }
+    const out = scopeChanges(model, state(edits), ['p/fw-a'], false, NOW)
+    expect(Object.keys(out).sort()).toEqual(['p/app-d', 'p/fw-a'])
   })
 
   it('keeps out a repo whose own decision it is', () => {
@@ -96,6 +115,39 @@ describe('sameScope', () => {
   it('tells repos taken out with different frameworks apart', () => {
     expect(sameScope({ in_scope: false, framework: 'a' }, { in_scope: false, framework: 'a', updated_at: NOW })).toBe(true)
     expect(sameScope({ in_scope: false, framework: 'a' }, { in_scope: false })).toBe(false)
-    expect(sameScope(null, { in_scope: true })).toBe(true)
+    expect(sameScope(null, { in_scope: true })).toBe(false) // undecided is not in
+    expect(sameScope({ in_scope: true }, { in_scope: true, updated_at: NOW })).toBe(true)
+  })
+})
+
+describe('scopeQueue', () => {
+  const undecided = () => 'undecided' as const
+
+  it('puts frameworks first (most used first), then repositories, then those to review', () => {
+    const reviewData: Cartography = { ...data, review: [{ type: 'pom_error', repo: 'p/app-a' }] }
+    const m = buildModel(reviewData)
+    const q = scopeQueue(m, (p) => decision(reviewData.repos[p]?.migration), [])
+    expect(q).toEqual([
+      { path: 'p/fw-a', stage: 'framework' },
+      { path: 'p/fw-b', stage: 'framework' },
+      { path: 'p/alone', stage: 'repo' },
+      { path: 'p/app-c', stage: 'repo' },
+      { path: 'p/app-d', stage: 'repo' },
+      { path: 'p/app-a', stage: 'review' },
+    ]) // own-out is decided; no-spark and fw-c have no Spark
+  })
+
+  it('brings skipped repos back at the end, in the order they were skipped', () => {
+    const q = scopeQueue(model, undecided, skip(skip(['p/fw-a'], 'p/alone'), 'p/fw-a'))
+    expect(q.slice(-2)).toEqual([
+      { path: 'p/alone', stage: 'skipped' },
+      { path: 'p/fw-a', stage: 'skipped' },
+    ])
+    expect(q[0].path).toBe('p/fw-b')
+  })
+
+  it('leaves out what is decided, skipped or not', () => {
+    const q = scopeQueue(model, (p) => (p === 'p/alone' ? 'in' : 'undecided'), ['p/alone'])
+    expect(q.map((i) => i.path)).not.toContain('p/alone')
   })
 })

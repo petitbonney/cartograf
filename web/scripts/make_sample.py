@@ -1,8 +1,8 @@
 """Generate web/public/sample.json: a fictional cartography output for the web UI demo.
 
 Runs the real CLI (crawl + analysis) against an in-memory fake GitLab, twice, so
-the output also has a "gone" repo, and a repo taken out of the Spark migration
-between the runs (the second run keeps the flag). All names are made up.
+the output also has a "gone" repo, and repos put in and taken out of the Spark
+migration between the runs (the second run keeps the flags). All names are made up.
 
     python web/scripts/make_sample.py        (from the repository root, with requirements.txt and requirements-dev.txt installed)
 """
@@ -66,15 +66,21 @@ class SampleGitLab(FakeGitLab):
 
 # -- frameworks -------------------------------------------------------------------
 
+# The Spark version each acme release brings (acme-core uses Spark).
+ACME_SPARK = {"3.3.0": "3.3.2", "3.4.0": "3.4.1", "3.5.0": "3.5.1", "3.6.0-SNAPSHOT": "3.5.3"}
+
+
 def acme(v: str) -> dict:
     parent = f"com.acme.platform:acme-parent:{v}"
     managed = ("com.acme.platform:acme-core:${acme.version}",
                "com.acme.platform:acme-web:${acme.version}")
     return {
         "pom.xml": pom("acme-parent", g="com.acme.platform", v=v, packaging="pom",
-                       modules=("acme-bom", "acme-core", "acme-web"), props={"acme.version": v}, dm=managed),
+                       modules=("acme-bom", "acme-core", "acme-web"),
+                       props={"acme.version": v, "spark.version": ACME_SPARK[v]}, dm=managed),
         "acme-bom/pom.xml": pom("acme-bom", parent=parent, packaging="pom", dm=managed),
-        "acme-core/pom.xml": pom("acme-core", parent=parent),
+        "acme-core/pom.xml": pom("acme-core", parent=parent,
+                                 deps=(f"{SPARK}-sql_2.12:${{spark.version}}:provided",)),
         "acme-web/pom.xml": pom("acme-web", parent=parent, deps=("com.acme.platform:acme-core",)),
     }
 
@@ -178,7 +184,8 @@ def seed(gl: SampleGitLab, first_run: bool) -> None:
     })
     if first_run:
         add("payments", "payments/old-gateway", {
-            "main": ("o1d0001", ago(400), app("old-gateway", parent=f"{ACME_PARENT}:3.3.0")),
+            "main": ("o1d0001", ago(400), app("old-gateway", parent=f"{ACME_PARENT}:3.3.0",
+                                              deps=("com.acme.platform:acme-core",))),
         }, pid_=1999)  # fixed id so the other repos keep theirs on the second run
 
     # web
@@ -202,7 +209,9 @@ def seed(gl: SampleGitLab, first_run: bool) -> None:
     })
     add("web", "web/media-service", {
         # new commit on the second run, whose fetch fails
-        "main": ("m3d0001" if first_run else "m3d0002", ago(2), app("media-service", g="com.acme.web", parent=f"{ACME_PARENT}:3.5.0")),
+        "main": ("m3d0001" if first_run else "m3d0002", ago(2), app("media-service", g="com.acme.web",
+                                                                    parent=f"{ACME_PARENT}:3.5.0",
+                                                                    deps=("com.acme.platform:acme-core",))),
     })
     if not first_run:  # appears on the second run, and its fetch fails: nothing known yet
         add("web", "web/analytics-proxy", {
@@ -270,15 +279,21 @@ def run(first_run: bool) -> None:
         raise SystemExit(rc)
 
 
-def take_out_of_migration(path: str, reason: str) -> None:
-    """What the web UI does when a repo is unchecked and the file downloaded."""
+def decide(decisions: dict[str, dict]) -> None:
+    """What the web UI does when repos are put in or taken out and the file downloaded."""
     data = json.loads(OUT.read_text(encoding="utf-8"))
-    data["repos"][path]["migration"] = {"in_scope": False, "reason": reason, "updated_at": ago(1)}
+    for path, migration in decisions.items():
+        data["repos"][path]["migration"] = {**migration, "updated_at": ago(1)}
     OUT.write_text(json.dumps(data, sort_keys=True, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
     OUT.unlink(missing_ok=True)
     run(first_run=True)
-    take_out_of_migration("data/legacy-batch", "decommissioned in Q1 2027")
+    decide({
+        "data/legacy-batch": {"in_scope": False, "reason": "decommissioned in Q1 2027"},
+        "payments/old-gateway": {"in_scope": False, "reason": "replaced by payment-api"},
+        "data/ingest": {"in_scope": True},
+        "payments/ledger": {"in_scope": True},
+    })
     run(first_run=False)

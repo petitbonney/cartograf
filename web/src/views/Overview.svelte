@@ -39,10 +39,14 @@
   // -- Spark migration scope (follows the scope changes made in this page)
   const sparkRows = $derived(model.repos.filter((r) => r.sparkUses === 'yes'))
   const inScope = $derived(sparkRows.filter((r) => store.inScope(r.path)))
-  const outCount = $derived(model.repos.filter((r) => migratable(r) && !store.inScope(r.path)).length)
+  const migratableRows = $derived(model.repos.filter(migratable))
+  const outCount = $derived(migratableRows.filter((r) => store.decisionOf(r.path) === 'out').length)
+  const todoCount = $derived(migratableRows.filter((r) => store.decisionOf(r.path) === 'undecided').length)
+  // Until something is put in, the details describe every Spark repository.
+  const shown = $derived(inScope.length ? inScope : sparkRows)
   const sparkVersions = $derived.by(() => {
     const m = new Map<string, number>()
-    for (const r of inScope) m.set(r.sparkKey!, (m.get(r.sparkKey!) ?? 0) + 1)
+    for (const r of shown) m.set(r.sparkKey!, (m.get(r.sparkKey!) ?? 0) + 1)
     const special = (k: string) => k === 'conflict' || k === 'unresolved'
     return [...m.entries()]
       .map(([key, n]) => ({ key, n }))
@@ -53,7 +57,7 @@
     Object.keys(SPARK_VIA).map((v, i) => ({
       key: v,
       label: SPARK_VIA[v].label,
-      value: inScope.filter((r) => r.spark?.via?.includes(v)).length,
+      value: shown.filter((r) => r.spark?.via?.includes(v)).length,
       color: `var(--series-${i + 1})`,
     })),
   )
@@ -77,22 +81,23 @@
   <section class="card spark">
     <header>
       <h2>Spark migration scope</h2>
-      <a href="#/repos">Choose repositories →</a>
+      <a href="#/scope">Decide on the Scope page →</a>
     </header>
     <div class="tiles">
-      <StatTile label="Use Spark" value={t.spark.yes} sub="active repositories" href="#/repos" />
+      <StatTile label="Use Spark" value={t.spark.yes} sub="active repositories" href={href(['repos'], { spark: 'yes' })} />
       <StatTile label="In the migration" value={inScope.length} sub="Spark repositories" href={href(['repos'], { scope: 'in' })} />
-      <StatTile label="Out of the migration" value={outCount} sub={store.pending ? `${store.pending} unsaved change(s)` : 'taken out by hand'} href={href(['repos'], { spark: 'all', scope: 'out' })} />
+      <StatTile label="Not decided yet" value={todoCount} sub="out until put in" href="#/scope" />
+      <StatTile label="Taken out" value={outCount} sub={store.pending ? `${store.pending} unsaved change(s)` : 'decided out'} href={href(['repos'], { scope: 'out' })} />
       <StatTile label="Spark unknown" value={t.spark.unknown} sub="not read yet" href={href(['repos'], { spark: 'unknown' })} />
     </div>
-    {#if inScope.length}
+    {#if shown.length}
       <div class="grid cols-2 spark-detail">
         <div>
-          <h3>Spark versions in the migration</h3>
+          <h3>Spark versions {inScope.length ? 'in the migration' : 'of every Spark repository'}</h3>
           <ul class="plain bars">
             {#each sparkVersions as v (v.key)}
               <li>
-                <a href={href(['repos'], { scope: 'in', sv: v.key })} class:special={v.key === 'conflict' || v.key === 'unresolved'}>
+                <a href={href(['repos'], inScope.length ? { scope: 'in', sv: v.key } : { sv: v.key })} class:special={v.key === 'conflict' || v.key === 'unresolved'}>
                   <code>{v.key}</code>
                 </a>
                 <span class="bar" style:width="{(v.n / maxVersion) * 100}%"></span>
@@ -103,7 +108,7 @@
         </div>
         <div>
           <h3>How Spark comes in</h3>
-          <p class="muted small">Repositories in the migration; one can have several.</p>
+          <p class="muted small">{inScope.length ? 'Repositories in the migration' : 'Spark repositories'}; one can have several.</p>
           <ul class="plain via">
             {#each viaParts as p (p.key)}
               <li title={SPARK_VIA[p.key].hint}>

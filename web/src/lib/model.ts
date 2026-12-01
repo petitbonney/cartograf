@@ -169,13 +169,12 @@ export function sparkKey(s: RepoSpark | null | undefined): string | null {
   return s.version ?? (s.version_status === 'conflict' ? 'conflict' : 'unresolved')
 }
 
-export const KIND_ORDER = ['framework', 'linked', 'adhoc', 'non-maven', 'unknown', 'gone'] as const
+export const KIND_ORDER = ['framework', 'linked', 'adhoc', 'unknown', 'gone'] as const
 
 export const KIND_INFO: Record<string, { label: string; hint: string }> = {
   framework: { label: 'Framework', hint: 'repo name ends with the framework suffix' },
   linked: { label: 'Linked', hint: 'Maven repo that uses at least one framework' },
   adhoc: { label: 'Ad hoc', hint: 'Maven repo that uses no framework' },
-  'non-maven': { label: 'Non-Maven', hint: 'no pom.xml on the selected branches' },
   unknown: { label: 'Unknown', hint: 'could not be read yet: the GitLab API failed and there are no earlier facts' },
   gone: { label: 'Gone', hint: 'no longer visible to the token' },
 }
@@ -379,7 +378,9 @@ export function buildModel(data: Cartography): Model {
     }
   }
 
+  // Files written before the CLI dropped them can still hold non-Maven repos: the migration has no use for them.
   const repos: RepoRow[] = Object.entries(data.repos)
+    .filter(([, repo]) => repo.kind !== 'non-maven')
     .map(([path, repo]) => {
       const gone = repo.status === 'gone' || repo.kind === 'gone'
       const branchNames = sortedBranchNames(repo)
@@ -498,9 +499,9 @@ export interface RepoFilter {
   kind?: string
   framework?: string
   health?: string
-  /** 'yes' | 'no' | 'unknown'; empty or 'all' for every repo */
+  /** 'yes' | 'no' | 'unknown'; empty for every repo */
   spark?: string
-  /** 'in' | 'out' of the migration (only repos where Spark is not ruled out) */
+  /** 'in' | 'out' of the migration, or 'todo' (not decided yet; out until then). Only repos where Spark is not ruled out */
   scope?: string
   /** a Spark version, or 'conflict' / 'unresolved' */
   sparkVersion?: string
@@ -511,11 +512,19 @@ export function migratable(r: RepoRow): boolean {
   return !r.gone && r.sparkUses !== 'no'
 }
 
-export function filterRepos(rows: RepoRow[], f: RepoFilter, inScope: (path: string) => boolean = () => true): RepoRow[] {
+export function filterRepos(
+  rows: RepoRow[],
+  f: RepoFilter,
+  decisionOf: (path: string) => 'in' | 'out' | 'undecided' = () => 'undecided',
+): RepoRow[] {
   const q = f.q?.trim().toLowerCase()
   return rows.filter((r) => {
-    if (f.spark && f.spark !== 'all' && r.sparkUses !== f.spark) return false
-    if (f.scope && (!migratable(r) || inScope(r.path) !== (f.scope === 'in'))) return false
+    if (f.spark && r.sparkUses !== f.spark) return false
+    if (f.scope) {
+      if (!migratable(r)) return false
+      const d = decisionOf(r.path)
+      if (f.scope === 'in' ? d !== 'in' : f.scope === 'out' ? d === 'in' : d !== 'undecided') return false
+    }
     if (f.sparkVersion && r.sparkKey !== f.sparkVersion) return false
     if (q && !r.path.toLowerCase().includes(q)) return false
     if (f.group && r.group !== f.group && !r.group.startsWith(f.group + '/')) return false

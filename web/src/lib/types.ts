@@ -3,7 +3,7 @@
 
 export type LinkStatus = 'resolved' | 'managed' | 'unresolved' | 'range' | 'snapshot'
 export type LinkType = 'parent' | 'bom' | 'dependency' | 'plugin' | 'inherited'
-export type RepoKind = 'framework' | 'linked' | 'adhoc' | 'non-maven' | 'gone'
+export type RepoKind = 'framework' | 'linked' | 'adhoc' | 'unknown' | 'gone'
 
 export interface FrameworkLink {
   framework: string
@@ -80,7 +80,7 @@ export interface RepoSpark {
   signals?: string[]
 }
 
-/** Set in the web UI; kept by the crawl. Absent means in scope. */
+/** Set in the web UI; kept by the crawl. Absent means not decided yet, which counts as out of the migration. */
 export interface Migration {
   in_scope: boolean
   reason?: string

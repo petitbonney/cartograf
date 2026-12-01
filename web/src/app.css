@@ -27,7 +27,6 @@
   --kind-framework: var(--series-1);
   --kind-linked: var(--series-2);
   --kind-adhoc: var(--series-3);
-  --kind-non-maven: var(--series-4);
   --kind-unknown: var(--series-5);
   --kind-gone: var(--series-gray);
 

@@ -11,6 +11,7 @@ import {
   worstHealth,
 } from './model'
 import { parseCartography } from './parse'
+import { decision } from './scope'
 import type { FrameworkLink } from './types'
 
 const sample = readFileSync(new URL('../../public/sample.json', import.meta.url), 'utf8')
@@ -77,7 +78,7 @@ describe('buildModel on the sample', () => {
   it('keeps versions and dates as strings', () => {
     const fw = model.frameworkByPath.get('platform/acme-framework')!
     expect(fw.latest).toBe('3.5.0')
-    expect(typeof model.repoByPath.get('web/search')!.lastCommit).toBe('string')
+    expect(typeof model.repoByPath.get('web/storefront')!.lastCommit).toBe('string')
   })
 
   it('uses the default branch as primary and flags other branches that disagree', () => {
@@ -109,7 +110,7 @@ describe('buildModel on the sample', () => {
   })
 
   it('attaches review items to repos, including grouped pom locators', () => {
-    expect(model.repoByPath.get('web/gateway')!.review.map((r) => r.type)).toEqual(['unresolved_parent'])
+    expect(model.repoByPath.get('payments/refunds')!.review.map((r) => r.type)).toEqual(['unresolved_parent'])
     expect(model.reviewGroups[0].type).toBe('spark_version_unresolved') // Spark items first
   })
 
@@ -122,38 +123,52 @@ describe('buildModel on the sample', () => {
 
 describe('Spark', () => {
   it('reads repo Spark summaries and counts', () => {
-    expect(model.totals.spark).toEqual({ yes: 7, no: 20, unknown: 1 })
+    // Maven repos without Spark and non-Maven repos are not kept, unless a Spark repo needs their poms
+    expect(model.totals.spark).toEqual({ yes: 18, no: 2, unknown: 1 })
+    expect(model.repoByPath.get('platform/corp-parent')!.sparkUses).toBe('no')
+    expect(model.repoByPath.has('web/cms')).toBe(false)
     const ingest = model.repoByPath.get('data/ingest')!
     expect(ingest.sparkUses).toBe('yes')
     expect(ingest.sparkKey).toBe('3.5.1')
     expect(ingest.spark?.via).toEqual(['framework'])
     expect(model.repoByPath.get('data/feature-store')!.sparkKey).toBe('conflict')
     expect(model.repoByPath.get('data/reporting')!.sparkKey).toBe('unresolved')
-    expect(model.repoByPath.get('payments/fraud-scoring')!.sparkKey).toBeNull()
+    expect(model.repoByPath.get('platform/build-framework')!.sparkKey).toBeNull()
     expect(model.repoByPath.get('payments/old-gateway')!.sparkUses).toBe('no') // gone
   })
 
-  it('keeps a migration flag carried over by the crawl', () => {
+  it('keeps migration flags carried over by the crawl, gone repos included', () => {
     expect(model.data.repos['data/legacy-batch'].migration).toMatchObject({ in_scope: false })
+    expect(model.data.repos['data/ingest'].migration).toMatchObject({ in_scope: true })
+    expect(model.data.repos['payments/old-gateway'].migration).toMatchObject({ in_scope: false })
   })
 })
 
 describe('filterRepos', () => {
   it('filters on Spark use, version and migration scope', () => {
-    const inScope = (p: string) => model.data.repos[p]?.migration?.in_scope !== false
-    const paths = (f: Parameters<typeof filterRepos>[1]) => filterRepos(model.repos, f, inScope).map((r) => r.path)
-    expect(paths({ spark: 'yes' })).toHaveLength(7)
+    const decisionOf = (p: string) => decision(model.data.repos[p]?.migration)
+    const paths = (f: Parameters<typeof filterRepos>[1]) => filterRepos(model.repos, f, decisionOf).map((r) => r.path)
+    expect(paths({})).toHaveLength(22)
+    expect(paths({ spark: 'yes' })).toHaveLength(18)
     expect(paths({ spark: 'unknown' })).toEqual(['web/analytics-proxy'])
-    expect(paths({ spark: 'yes', scope: 'out' })).toEqual(['data/legacy-batch'])
-    expect(paths({ spark: 'yes', scope: 'in' })).toHaveLength(6)
-    expect(paths({ scope: 'out', spark: 'all' })).toEqual(['data/legacy-batch']) // repos without Spark are never in or out
-    expect(paths({ sparkVersion: '3.5.1' })).toEqual(['data/etl-framework', 'data/ingest'])
+    expect(paths({ scope: 'in' })).toEqual(['data/ingest', 'payments/ledger'])
+    // undecided repos are out of the migration too; repos without Spark are never in or out
+    expect(paths({ scope: 'out' })).toHaveLength(17)
+    expect(paths({ scope: 'todo' })).toHaveLength(16)
+    expect(paths({ scope: 'todo' })).not.toContain('data/legacy-batch')
+    expect(paths({ sparkVersion: '3.4.1' })).toEqual(['data/streaming-jobs', 'payments/ledger', 'web/storefront'])
+  })
+
+  it('leaves out non-Maven repos an older file may still hold', () => {
+    const data = parseCartography(sample, 'sample.json')
+    data.repos['web/docs'] = { kind: 'non-maven', status: 'active', branches: { main: { default: true, maven: false } } }
+    expect(buildModel(data).repoByPath.has('web/docs')).toBe(false)
   })
 
   it('filters by text, group, kind, framework and health', () => {
     const paths = (f: Parameters<typeof filterRepos>[1]) => filterRepos(model.repos, f).map((r) => r.path)
     expect(paths({ q: 'LEDG' })).toEqual(['payments/ledger'])
-    expect(paths({ group: 'data', kind: 'non-maven' })).toEqual(['data/notebooks'])
+    expect(paths({ group: 'data', kind: 'adhoc' })).toEqual(['data/legacy-batch', 'data/streaming-jobs'])
     expect(paths({ framework: 'data/etl-framework', health: 'behind' })).toEqual(['data/warehouse-sync'])
     expect(paths({ kind: 'gone' })).toEqual(['payments/old-gateway'])
   })

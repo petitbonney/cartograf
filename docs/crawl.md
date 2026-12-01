@@ -50,7 +50,9 @@ Otherwise it is fetched. `--dry-run` stops here and prints `fetch` / `reuse` per
 
 Each new repo entry also keeps, from the old one (matched by project ID): `migration` (always, a decision made in the web UI) and, for frameworks, `tags` (the release tag poms, unless `--full`).
 
-Repos in the old file that are no longer in the inventory (deleted, archived, moved out of the groups, or no longer visible) are kept with `status: gone` and a `gone_since` timestamp, not dropped. Their poms stay in the resolver index, since published artifacts outlive their repo.
+Repos in the old file that are no longer in the inventory (deleted, archived, moved out of the groups, or no longer visible) are kept with `status: gone` and a `gone_since` timestamp. Their poms stay in the resolver index, since published artifacts outlive their repo. After the analysis, a gone repo stays only if it has a migration decision or a kept repo needs its poms (see [analysis.md](analysis.md#what-is-kept)).
+
+Repos dropped by an earlier run (non-Maven, or Maven without Spark and needed by no Spark repo) are not in the old file, so they have nothing to reuse: their branches are fetched again on every run.
 
 ## 5. Fetch
 
