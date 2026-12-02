@@ -1,8 +1,9 @@
 """Generate web/public/sample.json: a fictional cartography output for the web UI demo.
 
 Runs the real CLI (crawl + analysis) against an in-memory fake GitLab, twice, so
-the output also has a "gone" repo, and repos put in and taken out of the Spark
-migration between the runs (the second run keeps the flags). All names are made up.
+the output shows what the second run does with the first run's facts (failed fetches
+keep them; a repo no longer visible is dropped) and repos put in and taken out of the
+Spark migration between the runs (the second run keeps the flags). All names are made up.
 
     python web/scripts/make_sample.py        (from the repository root, with requirements.txt and requirements-dev.txt installed)
 """
@@ -44,6 +45,7 @@ class SampleGitLab(FakeGitLab):
     def __init__(self):
         super().__init__()
         self.broken: set[int] = set()  # project ids whose tree listing fails
+        self.broken_shas: set[str] = set()  # commits whose tree listing fails
         self.broken_branches: set[int] = set()  # project ids whose branch listing fails
 
     def add_project(self, group, pid, path, branches, default="main", tags=None):
@@ -51,7 +53,7 @@ class SampleGitLab(FakeGitLab):
         self.groups[group][-1]["web_url"] = f"{self.url}/{path}"
 
     def tree(self, pid, ref):
-        if pid in self.broken:
+        if pid in self.broken or ref in self.broken_shas:
             raise GitLabError("500 Internal Server Error on repository/tree", 500)
         return super().tree(pid, ref)
 
@@ -186,7 +188,7 @@ def seed(gl: SampleGitLab, first_run: bool) -> None:
         add("payments", "payments/old-gateway", {
             "main": ("o1d0001", ago(400), app("old-gateway", parent=f"{ACME_PARENT}:3.3.0",
                                               deps=("com.acme.platform:acme-core",))),
-        }, pid_=1999)  # fixed id so the other repos keep theirs on the second run
+        }, pid_=1999)  # fixed id so the other repos keep theirs on the second run; gone (dropped) on it
 
     # web
     add("web", "web/storefront", {
@@ -213,9 +215,11 @@ def seed(gl: SampleGitLab, first_run: bool) -> None:
                                                                     parent=f"{ACME_PARENT}:3.5.0",
                                                                     deps=("com.acme.platform:acme-core",))),
     })
-    if not first_run:  # appears on the second run, and its fetch fails: nothing known yet
+    if not first_run:  # appears on the second run: main has no Spark, the other branch's fetch fails
         add("web", "web/analytics-proxy", {
-            "main": ("a9x0001", ago(1), app("analytics-proxy", g="com.acme.web", parent=f"{ACME_PARENT}:3.5.0")),
+            "main": ("a9x0001", ago(6), app("analytics-proxy", g="com.acme.web", parent=SPRING)),
+            "feature/edge-cache": ("a9x0002", ago(1), app("analytics-proxy", g="com.acme.web",
+                                                          parent=f"{ACME_PARENT}:3.5.0")),
         }, pid_=1998)
     add("web", "web/cms", {"main": ("c0m5001", ago(3), {"package.json": "{}"})})
     add("web", "web/landing", {"main": ("l4n0001", ago(70), {"index.html": "<html/>"})})
@@ -263,7 +267,9 @@ def seed(gl: SampleGitLab, first_run: bool) -> None:
     if not first_run:
         ids = {g["path_with_namespace"]: g["id"] for grp in gl.groups.values() for g in grp}
         # fetch of a new commit fails: the facts of the first run's commit are kept
-        gl.broken.update({ids["web/media-service"], ids["web/analytics-proxy"]})
+        gl.broken.add(ids["web/media-service"])
+        # the new branch of a new repo cannot be read: Spark not known yet
+        gl.broken_shas.add("a9x0002")
         # branch listing fails: the first run's branches and facts are kept
         gl.broken_branches.add(ids["data/warehouse-sync"])
 

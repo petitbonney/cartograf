@@ -19,7 +19,7 @@ Errors (empty file, invalid XML, root not `<project>`, no `<artifactId>`) are st
 
 ## Pom index
 
-Every successfully parsed pom of every repo and branch, `gone` repos included, becomes a `PomRef` (project ID, repo path, branch, is-default, facts). Framework poms read at release tags (`repos.<fw>.tags`) join the index as checkouts named `tag:<name>`: parents, BOMs and artifacts of older releases then resolve, but tags are not analyzed as usages themselves. The resolver indexes them by `groupId:artifactId` and by checkout (project, branch).
+Every successfully parsed pom of every repo and branch becomes a `PomRef` (project ID, repo path, branch, is-default, facts). Framework poms read at release tags (`repos.<fw>.tags`) join the index as checkouts named `tag:<name>`: parents, BOMs and artifacts of older releases then resolve, but tags are not analyzed as usages themselves. The resolver indexes them by `groupId:artifactId` and by checkout (project, branch).
 
 ## Framework artifacts
 
@@ -70,7 +70,7 @@ A plugin with no `<version>` takes it from `pluginManagement` up the chain, or f
 
 ## Link detection
 
-For each pom on a non-gone branch, a link is recorded wherever a framework artifact appears:
+For each pom on a branch, a link is recorded wherever a framework artifact appears:
 
 | `type` | Where |
 |---|---|
@@ -117,7 +117,7 @@ Per branch (`branches.<name>.kind`):
 | `linked` | at least one framework link |
 | `adhoc` | Maven, no framework link |
 
-Per repo (`kind`), in this order: `gone` if no longer visible; `framework` if the name matches; `linked` if any branch has a link; `adhoc` if any branch is Maven; `unknown` if any branch is unknown (or branches could not be listed and none are stored); else `non-maven`.
+Per repo (`kind`), in this order: `framework` if the name matches; `linked` if any branch has a link; `adhoc` if any branch is Maven; `unknown` if any branch is unknown (or branches could not be listed and none are stored); else `non-maven`. `unknown` and `non-maven` repos are not kept (see [What is kept](#what-is-kept)).
 
 A framework can also use other frameworks; that shows in its `framework_links`, its `uses`, and `frameworks.<path>.links_to`.
 
@@ -165,7 +165,7 @@ Each usage has `pom`, `artifact`, `via`, `declared`, `resolved`, `status`, and w
 
 `repos.<path>.spark` summarizes the branches: `uses` is `yes` if any branch uses Spark, else `unknown` if any branch was never read, else `no`. `version` and `version_status` come from the default branch when it uses Spark, else from the first other branch that does (`branch` names it). `versions` holds the versions per branch. `via`, `scala`, `frameworks` and `signals` (as `groupId:artifactId`) cover all branches.
 
-`meta.counts.spark` and `meta.counts.spark_unknown` count active repos.
+`meta.counts.spark` and `meta.counts.spark_unknown` count kept repos. A kept repo is Spark `unknown` when a branch was never read and no read branch uses Spark.
 
 ### Migration scope
 
@@ -175,4 +175,4 @@ Leaving a framework out also leaves out every undecided repo under it: the repos
 
 ### What is kept
 
-After the analysis, [prune.py](../cartograf/prune.py) removes from `repos` what the migration has no use for, and the analysis runs again on what is left, so `frameworks`, `review` and `meta.counts` describe the kept repos only. Kept: active repos whose Spark use is `yes` or `unknown` or that have Spark `signals`; gone repos with a `migration` decision; and, transitively, every repo that publishes an artifact a kept pom references as its parent, an imported BOM, a dependency or a plugin. Everything else is dropped and counted in `meta.last_run.dropped` (`non_maven`, `no_spark`).
+After the analysis, [prune.py](../cartograf/prune.py) removes from `repos` what the migration has no use for, and the analysis runs again on what is left, so `frameworks`, `review` and `meta.counts` describe the kept repos only. Kept: repos whose Spark use is `yes` or `unknown` or that have Spark `signals`, and, transitively, every repo that publishes an artifact a kept pom references as its parent, an imported BOM, a dependency or a plugin. Never kept: repos of kind `unknown` (nothing read yet: the next crawl reads them again) and `gone` repos (only older files hold them). Everything else is dropped and counted in `meta.last_run.dropped` (`non_maven`, `no_spark`, `unknown`, `gone`).

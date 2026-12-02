@@ -3,7 +3,8 @@
 
 export type LinkStatus = 'resolved' | 'managed' | 'unresolved' | 'range' | 'snapshot'
 export type LinkType = 'parent' | 'bom' | 'dependency' | 'plugin' | 'inherited'
-export type RepoKind = 'framework' | 'linked' | 'adhoc' | 'unknown' | 'gone'
+/** Older files may also hold 'non-maven', 'unknown' and 'gone' repos: the UI leaves them out. */
+export type RepoKind = 'framework' | 'linked' | 'adhoc'
 
 export interface FrameworkLink {
   framework: string
@@ -110,8 +111,7 @@ export interface Repo {
   name?: string
   web_url?: string
   default_branch?: string | null
-  status?: 'active' | 'gone' | string
-  gone_since?: string
+  status?: 'active' | string
   kind?: RepoKind | string
   latest_tag?: string | null
   uses?: Record<string, Record<string, string[]>>
@@ -151,6 +151,7 @@ export interface LastRun {
   fetched?: number
   reused?: number
   fetch_errors?: number
+  /** repos of the previous file no longer visible to the token: dropped */
   gone?: number
   tags_fetched?: number
   missing_groups?: string[]

@@ -19,7 +19,7 @@ def test_drops_non_maven_and_maven_without_spark():
         "grp/docs": {"main": None},
     })
     assert sorted(state["repos"]) == ["grp/app"]
-    assert dropped == {"non_maven": 1, "no_spark": 1}
+    assert dropped == {"non_maven": 1, "no_spark": 1, "unknown": 0, "gone": 0}
     assert state["meta"]["counts"]["repos_seen"] == 1
 
 
@@ -45,20 +45,31 @@ def test_keeps_what_spark_repos_need():
     assert sorted(state["frameworks"]) == ["grp/acme-framework"]
 
 
-def test_keeps_spark_signals_unknown_and_decided_gone_repos():
+def test_keeps_spark_signals_and_drops_unknown_and_gone_repos():
     state = make_state({
         "grp/delta": {"main": {"pom.xml": pom("d", g="d", v="1", deps=("io.delta:delta-core_2.12:2.4.0",))}},
         "grp/unread": {"main": {"pom.xml": pom("u", g="u", v="1")}},
+        "grp/half-read": {"main": {"pom.xml": pom("h", g="h", v="1")},
+                          "dev": {"pom.xml": pom("h", g="h", v="2")}},
         "grp/old": {"main": {"pom.xml": pom("old", g="o", v="1")}},
-        "grp/old-undecided": {"main": {"pom.xml": pom("ou", g="ou", v="1")}},
+        "grp/old-parent": {"main": {"pom.xml": pom("op", g="op", v="1", packaging="pom")}},
+        "grp/app": {"main": {"pom.xml": pom("app", g="a", v="1", parent="op:op:1",
+                                            deps=(f"{SPARK}:3.5.1",))}},
     })
     del state["repos"]["grp/unread"]["branches"]["main"]["maven"]  # fetch failed, nothing read yet
-    for path in ("grp/old", "grp/old-undecided"):
+    del state["repos"]["grp/half-read"]["branches"]["dev"]["maven"]  # one branch read, no Spark there
+    # gone repos, as files written before the crawl dropped them hold them: never kept,
+    # not even with a decision or as the parent of a kept repo
+    for path in ("grp/old", "grp/old-parent"):
         state["repos"][path]["status"] = "gone"
     state["repos"]["grp/old"]["migration"] = {"in_scope": False}
     analyze(state)
-    prune(state)
-    assert sorted(state["repos"]) == ["grp/delta", "grp/old", "grp/unread"]
+    assert state["repos"]["grp/unread"]["kind"] == "unknown"
+    assert state["repos"]["grp/half-read"]["kind"] == "adhoc"
+    assert state["repos"]["grp/half-read"]["spark"]["uses"] == "unknown"
+    dropped = prune(state)
+    assert sorted(state["repos"]) == ["grp/app", "grp/delta", "grp/half-read"]
+    assert dropped == {"non_maven": 0, "no_spark": 0, "unknown": 1, "gone": 2}
 
 
 def test_prune_is_idempotent():
@@ -66,4 +77,4 @@ def test_prune_is_idempotent():
         "grp/app": {"main": {"pom.xml": pom("app", g="a", v="1", deps=(f"{SPARK}:3.5.1",))}},
         "grp/plain": {"main": {"pom.xml": pom("plain", g="p", v="1")}},
     })
-    assert prune(state) == {"non_maven": 0, "no_spark": 0}
+    assert prune(state) == {"non_maven": 0, "no_spark": 0, "unknown": 0, "gone": 0}

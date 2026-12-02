@@ -77,7 +77,6 @@ export interface RepoRow {
   name: string
   repo: Repo
   kind: string
-  gone: boolean
   defaultBranch: string | null
   branchNames: string[]
   lastCommit: string | null
@@ -87,7 +86,6 @@ export interface RepoRow {
   health: Health | null
   review: ReviewItem[]
   spark: RepoSpark | null
-  /** gone repos count as not using Spark: they are out of any migration */
   sparkUses: SparkUses
   /** the effective Spark version, or why there is none ('conflict', 'unresolved'); null without Spark */
   sparkKey: string | null
@@ -106,7 +104,7 @@ export interface FrameworkRow {
   fw: Framework
   latest: string | null
   webUrl: string | null
-  /** active repos that use this framework, one cell each */
+  /** repos that use this framework, one cell each */
   users: UseCell[]
   adoption: Adoption[]
   healthCounts: Record<Health, number>
@@ -129,7 +127,6 @@ export interface Model {
   reviewGroups: ReviewGroup[]
   totals: {
     active: number
-    gone: number
     byKind: Record<string, number>
     usingFrameworks: number
     behindRepos: number
@@ -169,30 +166,24 @@ export function sparkKey(s: RepoSpark | null | undefined): string | null {
   return s.version ?? (s.version_status === 'conflict' ? 'conflict' : 'unresolved')
 }
 
-export const KIND_ORDER = ['framework', 'linked', 'adhoc', 'unknown', 'gone'] as const
+export const KIND_ORDER = ['framework', 'linked', 'adhoc'] as const
 
 export const KIND_INFO: Record<string, { label: string; hint: string }> = {
   framework: { label: 'Framework', hint: 'repo name ends with the framework suffix' },
   linked: { label: 'Linked', hint: 'Maven repo that uses at least one framework' },
   adhoc: { label: 'Ad hoc', hint: 'Maven repo that uses no framework' },
-  unknown: { label: 'Unknown', hint: 'could not be read yet: the GitLab API failed and there are no earlier facts' },
-  gone: { label: 'Gone', hint: 'no longer visible to the token' },
 }
 
-/** Strip the " (gone #123)" disambiguation the tool adds to a reused path. */
-export function displayPath(path: string): string {
-  return path.replace(/ \(gone #\d+\)$/, '')
-}
+/** Kinds the CLI no longer keeps in its file; older files may still hold them. */
+const DROPPED_KINDS = new Set(['non-maven', 'unknown', 'gone'])
 
 export function groupOf(path: string): string {
-  const p = displayPath(path)
-  const i = p.lastIndexOf('/')
-  return i < 0 ? '' : p.slice(0, i)
+  const i = path.lastIndexOf('/')
+  return i < 0 ? '' : path.slice(0, i)
 }
 
 export function nameOf(path: string): string {
-  const p = displayPath(path)
-  return p.slice(p.lastIndexOf('/') + 1)
+  return path.slice(path.lastIndexOf('/') + 1)
 }
 
 function uniqueSorted(vs: Iterable<string>): string[] {
@@ -356,7 +347,7 @@ export function repoWebUrl(data: Cartography, path: string, repo?: Repo): string
   const own = safeUrl(repo?.web_url)
   if (own) return own
   const base = safeUrl(data.meta.gitlab_url)
-  return base ? `${base.replace(/\/$/, '')}/${displayPath(path)}` : null
+  return base ? `${base.replace(/\/$/, '')}/${path}` : null
 }
 
 export function treeUrl(base: string | null, ref: string): string | null {
@@ -378,21 +369,20 @@ export function buildModel(data: Cartography): Model {
     }
   }
 
-  // Files written before the CLI dropped them can still hold non-Maven repos: the migration has no use for them.
+  // Files written before the CLI dropped them can still hold non-Maven repos, repos that could
+  // not be read (unknown) and repos no longer visible (gone): the migration has no use for them.
   const repos: RepoRow[] = Object.entries(data.repos)
-    .filter(([, repo]) => repo.kind !== 'non-maven')
+    .filter(([, repo]) => repo.status !== 'gone' && !DROPPED_KINDS.has(repo.kind ?? ''))
     .map(([path, repo]) => {
-      const gone = repo.status === 'gone' || repo.kind === 'gone'
       const branchNames = sortedBranchNames(repo)
       const commits = branchNames.map((b) => repo.branches![b].committed_at).filter((d): d is string => !!d)
-      const cells = gone ? [] : buildCells(path, repo)
+      const cells = buildCells(path, repo)
       return {
         path,
         group: groupOf(path),
         name: nameOf(path),
         repo,
-        kind: gone ? 'gone' : (repo.kind ?? 'unknown'),
-        gone,
+        kind: repo.kind ?? 'adhoc', // the CLI always writes it
         defaultBranch: repo.default_branch ?? branchNames.find((b) => repo.branches![b].default) ?? null,
         branchNames,
         lastCommit: commits.length ? commits.reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b)) : null,
@@ -400,9 +390,9 @@ export function buildModel(data: Cartography): Model {
         cells,
         health: worstHealth(cells.map((c) => c.health)),
         review: reviewByRepo.get(path) ?? [],
-        spark: gone ? null : (repo.spark ?? null),
-        sparkUses: gone ? 'no' : (repo.spark?.uses ?? 'unknown'),
-        sparkKey: gone ? null : sparkKey(repo.spark),
+        spark: repo.spark ?? null,
+        sparkUses: repo.spark?.uses ?? 'unknown',
+        sparkKey: sparkKey(repo.spark),
       } satisfies RepoRow
     })
     .sort((a, b) => a.path.localeCompare(b.path))
@@ -464,7 +454,6 @@ export function buildModel(data: Cartography): Model {
 
   const byKind: Record<string, number> = {}
   for (const r of repos) byKind[r.kind] = (byKind[r.kind] ?? 0) + 1
-  const active = repos.filter((r) => !r.gone)
 
   return {
     data,
@@ -475,17 +464,16 @@ export function buildModel(data: Cartography): Model {
     groups: [...new Set(repos.map((r) => r.group))].sort(),
     reviewGroups,
     totals: {
-      active: active.length,
-      gone: repos.length - active.length,
+      active: repos.length,
       byKind,
-      usingFrameworks: active.filter((r) => r.cells.length > 0 && r.kind !== 'framework').length,
-      behindRepos: active.filter((r) => r.cells.some((c) => c.health === 'behind')).length,
-      unresolvedRepos: active.filter((r) => r.cells.some((c) => c.health === 'unresolved')).length,
+      usingFrameworks: repos.filter((r) => r.cells.length > 0 && r.kind !== 'framework').length,
+      behindRepos: repos.filter((r) => r.cells.some((c) => c.health === 'behind')).length,
+      unresolvedRepos: repos.filter((r) => r.cells.some((c) => c.health === 'unresolved')).length,
       reviewItems: data.review.length,
       spark: {
-        yes: active.filter((r) => r.sparkUses === 'yes').length,
-        no: active.filter((r) => r.sparkUses === 'no').length,
-        unknown: active.filter((r) => r.sparkUses === 'unknown').length,
+        yes: repos.filter((r) => r.sparkUses === 'yes').length,
+        no: repos.filter((r) => r.sparkUses === 'no').length,
+        unknown: repos.filter((r) => r.sparkUses === 'unknown').length,
       },
     },
   }
@@ -509,7 +497,7 @@ export interface RepoFilter {
 
 /** Repos that can be in the migration: Spark, or not known yet. */
 export function migratable(r: RepoRow): boolean {
-  return !r.gone && r.sparkUses !== 'no'
+  return r.sparkUses !== 'no'
 }
 
 export function filterRepos(

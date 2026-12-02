@@ -4,7 +4,7 @@
   import ReviewItemCard from '../components/ReviewItemCard.svelte'
   import SparkChip from '../components/SparkChip.svelte'
   import VersionChip from '../components/VersionChip.svelte'
-  import { fmtDate, fmtDateTime, plural, shortSha } from '../lib/format'
+  import { fmtDateTime, plural, shortSha } from '../lib/format'
   import { blobUrl, linkHealth, migratable, nameOf, SPARK_STATUS, SPARK_USES, SPARK_VIA, treeUrl, type Model } from '../lib/model'
   import { href } from '../lib/router.svelte'
   import { store } from '../lib/store.svelte'
@@ -40,16 +40,10 @@
       </div>
     </div>
 
-    {#if row.gone}
-      <p class="notice">
-        This repository is no longer visible to the token{repo.gone_since ? ` (since ${fmtDate(repo.gone_since)})` : ''}. Its last known
-        facts are kept below.
-      </p>
-    {/if}
     {#if repo.inventory_error}
       <p class="notice critical">
         GitLab could not list this repository’s branches ({repo.inventory_error}).
-        {#if row.branchNames.length}The branches below are from the previous run.{:else}Nothing is known about it yet.{/if}
+        The branches below are from the previous run.
       </p>
     {/if}
     {#if repo.empty_repo}<p class="notice">Empty repository: no branch.</p>{/if}

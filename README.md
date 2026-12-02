@@ -9,7 +9,7 @@ Inventories the GitLab repositories in a Spark on-prem to cloud migration: which
 Under this sits a map of Maven framework usage:
 
 - A **framework** is a repository whose name ends with a given suffix (e.g. `-framework`).
-- Every other repo in the given groups is classified as **linked** (uses at least one framework, with the version it uses), **adhoc** (Maven, no framework), **non-maven**, **unknown** (the GitLab API failed and nothing was read yet), or **gone** (no longer visible). Repos the migration does not need are then dropped (see above).
+- Every other repo in the given groups is classified as **linked** (uses at least one framework, with the version it uses), **adhoc** (Maven, no framework) or **non-maven**. Repos the migration does not need are then dropped (see above), and so are repos nothing could be read from yet (the GitLab API failed) and repos no longer visible to the token.
 - Links are found by Maven coordinates (`groupId:artifactId`) published by the framework repos: `parent`, `bom` (import), `dependency`, `plugin`, and `inherited` (through an intermediate parent pom from another repo, e.g. a corporate parent).
 - When repos use an older framework release than its branches, that release's poms are read at its tag, so its parent, BOM and Spark version resolve.
 - Static `pom.xml` parsing only, read through the GitLab API. Nothing is cloned or executed, and Maven is not run.
@@ -125,7 +125,7 @@ review:      # items that need a human look
 - `framework_latest`: the framework's latest release tag if it has one, else its default-branch pom version. `behind` is only set when the two versions are comparable.
 - Branches: the default branch, plus the most recently committed other branch inside the window. Each is analyzed separately.
 - `spark.version_status`: `resolved` (declared in the repo), `managed` (the repo's dependencyManagement, parents or BOMs), `transitive` (brought by a framework or library), `unresolved`, `conflict` (several Spark versions on one branch), `range`, `snapshot`. `spark.via`: `direct`, `parent`, `framework`, `library`.
-- API failures don't erase what is known. If a branch's new commit can't be read, its previous facts are kept and `facts_sha` names the commit they come from. If the branches can't be listed, the previous run's branches are kept and the repo gets `inventory_error`. With no earlier facts, the branch and repo are `unknown`. Both are retried on the next run.
+- API failures don't erase what is known. If a branch's new commit can't be read, its previous facts are kept and `facts_sha` names the commit they come from. If the branches can't be listed, the previous run's branches are kept and the repo gets `inventory_error`. With no earlier facts, the branch is `unknown`, and a repo with nothing read is dropped from the file. Both are retried on the next run.
 
 ### Review types
 

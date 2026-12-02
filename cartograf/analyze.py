@@ -52,7 +52,7 @@ def analyze(state: dict) -> dict:
 
     fw_paths = {path for path, r in repos.items() if is_framework(path, r, suffix)}
 
-    # -- pom index over everything we know (gone repos included: their artifacts still exist),
+    # -- pom index over everything we know,
     #    plus framework poms read at release tags
     refs: list[PomRef] = []
     refs_by_checkout: dict[tuple[str, str], list[PomRef]] = {}
@@ -126,11 +126,10 @@ def analyze(state: dict) -> dict:
     counts = defaultdict(int)
 
     for path, r in sorted(repos.items()):
-        if r.get("status") == "gone":
+        if r.get("status") == "gone":  # only in files written before the crawl dropped them; pruned
             r["kind"] = "gone"
             r.pop("uses", None)
             r.pop("spark", None)
-            counts["gone"] += 1
             continue
         counts["repos_seen"] += 1
         is_fw = path in fw_paths
@@ -238,8 +237,7 @@ def analyze(state: dict) -> dict:
             r["kind"] = "adhoc"
             counts["adhoc"] += 1
         elif any_unknown or (r.get("inventory_error") and not r.get("branches")):
-            r["kind"] = "unknown"
-            counts["unknown"] += 1
+            r["kind"] = "unknown"  # nothing read yet: pruned, read again by the next crawl
         else:
             r["kind"] = "non-maven"
             counts["non_maven"] += 1
@@ -314,8 +312,7 @@ def analyze(state: dict) -> dict:
         review_counts[item["type"]] += 1
     meta["counts"] = {
         k: counts[k]
-        for k in ("repos_seen", "maven", "non_maven", "unknown", "frameworks", "linked", "adhoc", "gone",
-                  "spark", "spark_unknown")
+        for k in ("repos_seen", "maven", "non_maven", "frameworks", "linked", "adhoc", "spark", "spark_unknown")
     }
     meta["review_counts"] = dict(sorted(review_counts.items()))
     return state

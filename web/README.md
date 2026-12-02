@@ -18,7 +18,7 @@ Unsaved changes are also kept in the browser (`localStorage`) as you make them, 
 
 **Ctrl+Z** (**Cmd+Z** on macOS) undoes the last scope change, a header checkbox, a swipe, or a framework with the repos under it counting as one change; **Ctrl+Shift+Z** or **Ctrl+Y** redoes it. A notice at the bottom says what was undone. In a text field these keys keep their usual meaning. The history starts again when you open a file or download.
 
-Only decisions are stored, as `repos.<path>.migration: {in_scope: true|false, reason, framework, skipped, updated_at}`; a repository without one, or skipped (`in_scope: false, skipped: true`), is undecided. The download uses the CLI's exact formatting, so it diffs cleanly. Pass it to the next run with `--output`: the crawl keeps the flags, renamed and gone repos included.
+Only decisions are stored, as `repos.<path>.migration: {in_scope: true|false, reason, framework, skipped, updated_at}`; a repository without one, or skipped (`in_scope: false, skipped: true`), is undecided. The download uses the CLI's exact formatting, so it diffs cleanly. Pass it to the next run with `--output`: the crawl keeps the flags, renamed repos included (a repo no longer visible is dropped with its flag).
 
 Version health compares each framework link with the framework's latest version: up to date, behind, unresolved (no version found), or not comparable (ranges, or versions that can't be ordered).
 

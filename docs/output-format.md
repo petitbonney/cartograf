@@ -17,9 +17,10 @@ meta:
   exclude_branches: ["dependabot/*", "renovate/*", "renovate-*"]
   exclude_pom_paths: ["src/test/*", "*/src/test/*", ...]
   facts_version: 1                 # shape of stored pom facts; a change forces a full re-fetch
-  counts: {repos_seen, maven, non_maven, unknown, frameworks, linked, adhoc, gone, spark, spark_unknown}
+  counts: {repos_seen, maven, non_maven, frameworks, linked, adhoc, spark, spark_unknown}
   review_counts: {<type>: n, ...}
-  last_run: {projects, branches, fetched, reused, fetch_errors, gone, tags_fetched, missing_groups, api_requests}
+  last_run: {projects, branches, fetched, reused, fetch_errors, gone, tags_fetched, missing_groups, api_requests,
+             dropped: {no_spark, non_maven, unknown, gone}}   # gone: repos of the old file no longer visible
 
 frameworks:
   grp/acme-framework:
@@ -41,8 +42,8 @@ repos:
     name: svc-a
     web_url: "https://gitlab.example.com/grp/svc-a"
     default_branch: main
-    status: active                 # active | gone (+ gone_since)
-    kind: linked                   # framework | linked | adhoc | non-maven | unknown | gone
+    status: active
+    kind: linked                   # framework | linked | adhoc (non-maven, unknown and gone repos are not kept)
     uses: {grp/acme-framework: {main: ["3.4.0"], feature/x: ["3.5.0"]}}
     latest_tag: "..."              # frameworks only
     empty_repo: true               # only when there are no branches

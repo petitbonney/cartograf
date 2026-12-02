@@ -27,8 +27,6 @@
   --kind-framework: var(--series-1);
   --kind-linked: var(--series-2);
   --kind-adhoc: var(--series-3);
-  --kind-unknown: var(--series-5);
-  --kind-gone: var(--series-gray);
 
   --good: #0ca30c;
   --warning: #fab219;

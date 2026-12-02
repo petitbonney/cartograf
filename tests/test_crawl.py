@@ -90,15 +90,16 @@ def test_first_run_then_incremental_skip(fake_gitlab):
     assert stats4.fetched == 3
 
 
-def test_gone_repos_are_kept_and_marked(fake_gitlab):
+def test_gone_repos_are_dropped_and_counted(fake_gitlab):
     seed(fake_gitlab)
     state, _ = run(fake_gitlab, {})
     fake_gitlab.groups["grp"] = [p for p in fake_gitlab.groups["grp"] if p["id"] != 2]
     state2, stats = run(fake_gitlab, state)
-    gone = state2["repos"]["grp/svc"]
-    assert gone["status"] == "gone" and gone["kind"] == "gone" and "gone_since" in gone
+    assert "grp/svc" not in state2["repos"]
+    assert "gone" not in state2["meta"]["counts"]
     assert stats.gone == 1
-    assert state2["meta"]["counts"]["gone"] == 1
+    _, stats3 = run(fake_gitlab, state2)
+    assert stats3.gone == 0  # counted once, on the run that finds it gone
 
 
 def test_renamed_repo_keyed_by_project_id(fake_gitlab):
@@ -132,7 +133,6 @@ def test_fetch_error_is_recorded_and_retried(fake_gitlab):
     # Nothing is known about the repo yet: unknown, not non-maven.
     assert state["repos"]["grp/svc"]["branches"]["main"]["kind"] == "unknown"
     assert state["repos"]["grp/svc"]["kind"] == "unknown"
-    assert state["meta"]["counts"]["unknown"] == 1
     fake_gitlab.tree = orig
     state2, stats2 = run(fake_gitlab, state)
     assert stats2.fetched == 1
@@ -274,7 +274,7 @@ def test_used_framework_releases_are_read_at_their_tags(fake_gitlab):
     assert stats3.tags_fetched == 1
 
 
-def test_migration_flags_survive_crawls_renames_and_gone(fake_gitlab):
+def test_migration_flags_survive_crawls_and_renames(fake_gitlab):
     seed(fake_gitlab)
     state, _ = run(fake_gitlab, {})
     flag = {"in_scope": False, "reason": "decommissioned", "updated_at": "2026-11-30T10:00:00+01:00"}
@@ -290,6 +290,5 @@ def test_migration_flags_survive_crawls_renames_and_gone(fake_gitlab):
     fake_gitlab.groups["grp"] = [p for p in fake_gitlab.groups["grp"] if p["id"] != 3]  # docs goes away
     state3, _ = run(fake_gitlab, state2)
     assert state3["repos"]["grp/svc-renamed"]["migration"] == flag
-    assert state3["repos"]["grp/docs"]["status"] == "gone"
-    assert state3["repos"]["grp/docs"]["migration"] == flag
+    assert "grp/docs" not in state3["repos"]  # gone: dropped, its decision with it
     assert "migration" not in state3["repos"]["grp/acme-framework"]

@@ -282,17 +282,10 @@ def crawl(
                 stats.plan.append((path, b["name"], "fetch"))
         new_repos[path] = entry
 
-    # -- repos that disappeared: keep, mark gone
+    # -- repos that disappeared (deleted, archived, moved out, no longer visible): dropped
     seen_ids = set(projects)
-    for opath, o in sorted(old_repos.items()):
-        if o.get("project_id") in seen_ids:
-            continue
-        g = dict(o)
-        g["status"] = "gone"
-        g.setdefault("gone_since", now.isoformat(timespec="seconds"))
-        key = opath if opath not in new_repos else f"{opath} (gone #{o.get('project_id')})"
-        new_repos[key] = g
-        stats.gone += 1
+    stats.gone = sum(1 for o in old_repos.values()
+                     if o.get("status") != "gone" and o.get("project_id") not in seen_ids)
 
     if dry_run:
         return {**state, "repos": new_repos}, stats
@@ -367,7 +360,7 @@ def fetch_tag_poms(
     jobs = []
     for fw, versions in sorted(needed.items()):
         r = repos.get(fw)
-        if not r or r.get("status") == "gone":
+        if not r:
             continue
         for v in versions:
             if (fw, v) not in attempted:

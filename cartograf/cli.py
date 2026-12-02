@@ -221,15 +221,19 @@ def print_summary(state: dict, stats, output: Path, dropped: dict | None = None)
     lines = [
         "",
         f"Wrote {output}",
-        "Repos: {repos_seen} active ({frameworks} frameworks, {linked} linked, {adhoc} adhoc, "
-        "{non_maven} non-maven{unknown}), {gone} gone".format(
-            **{k: c.get(k, 0) for k in ("repos_seen", "frameworks", "linked", "adhoc", "non_maven", "gone")},
-            unknown=f", {c['unknown']} unknown" if c.get("unknown") else "",
+        "Repos: {repos_seen} kept ({frameworks} frameworks, {linked} linked, {adhoc} adhoc)".format(
+            **{k: c.get(k, 0) for k in ("repos_seen", "frameworks", "linked", "adhoc")},
         ),
     ]
-    if dropped and any(dropped.values()):
-        lines.append(f"Not kept: {dropped['no_spark']} Maven repos without Spark, "
-                     f"{dropped['non_maven']} non-Maven repos")
+    d = dropped or {}
+    not_kept = [
+        (d.get("no_spark", 0), "Maven repos without Spark"),
+        (d.get("non_maven", 0), "non-Maven repos"),
+        (d.get("unknown", 0), "not read yet (GitLab API errors)"),
+        ((stats.gone if stats is not None else 0) + d.get("gone", 0), "no longer visible"),
+    ]
+    if any(n for n, _ in not_kept):
+        lines.append("Not kept: " + ", ".join(f"{n} {what}" for n, what in not_kept if n))
     in_scope = sum(1 for r in (state.get("repos") or {}).values()
                    if (r.get("spark") or {}).get("uses") == "yes"
                    and (r.get("migration") or {}).get("in_scope") is True)

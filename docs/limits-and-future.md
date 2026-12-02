@@ -17,7 +17,7 @@
 - **Rate limits.** Retries honour `Retry-After` with backoff; lower `--workers` on a busy instance.
 - **Large repos.** The recursive tree listing is paginated and can be long; only `pom.xml` blobs are kept, and test/build folders are skipped.
 - **Parents only in Nexus** (corporate or Spring parents). Reported as `unresolved_parent`; never a failure.
-- **Renamed or moved repos.** State is keyed by project ID, so they are followed. A new repo reusing an old path while the old one is `gone` gets a `(gone #id)` key.
+- **Renamed or moved repos.** State is keyed by project ID, so they are followed. Repos no longer visible are dropped, so their poms no longer resolve parents or BOMs for the kept repos.
 - **Suffix too broad or too narrow.** Shows up as `framework_without_pom` or `weak_signal`.
 
 ## Out of scope for now

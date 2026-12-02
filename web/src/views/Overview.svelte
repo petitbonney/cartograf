@@ -28,7 +28,7 @@
   const t = $derived(model.totals)
 
   const kindParts = $derived(
-    KIND_ORDER.filter((k) => k !== 'unknown' || t.byKind[k]).map((k) => ({
+    KIND_ORDER.map((k) => ({
       key: k,
       label: KIND_INFO[k].label,
       value: t.byKind[k] ?? 0,
@@ -123,7 +123,7 @@
   </section>
 
   <section class="tiles">
-    <StatTile label="Active repositories" value={t.active} sub={t.gone ? `${fmtNum(t.gone)} gone` : ''} href="#/repos" />
+    <StatTile label="Repositories" value={t.active} href="#/repos" />
     <StatTile label="Frameworks" value={model.frameworks.length} href="#/frameworks" />
     <StatTile label="Using a framework" value={t.usingFrameworks} href={href(['repos'], { kind: 'linked' })} />
     <StatTile label="Behind latest" value={t.behindRepos} sub="repos on an older version" href={href(['repos'], { health: 'behind' })} />
@@ -132,7 +132,7 @@
   </section>
 
   <section class="card">
-    <header><h2>Repositories by kind</h2><span class="muted">{plural(t.active + t.gone, 'repository', 'repositories')}</span></header>
+    <header><h2>Repositories by kind</h2><span class="muted">{plural(t.active, 'repository', 'repositories')}</span></header>
     <SegmentedBar parts={kindParts} label="Repositories by kind" />
   </section>
 
@@ -220,7 +220,7 @@
         <dt>Branches</dt>
         <dd>{fmtNum(run.branches)} selected · {fmtNum(run.fetched)} fetched · {fmtNum(run.reused)} unchanged</dd>
         <dt>Fetch errors</dt><dd>{fmtNum(run.fetch_errors)}</dd>
-        <dt>Gone</dt><dd>{fmtNum(run.gone)}</dd>
+        <dt>No longer visible</dt><dd>{fmtNum(run.gone)} <span class="muted">(dropped)</span></dd>
         <dt>API requests</dt><dd>{fmtNum(run.api_requests)}</dd>
         {#if meta.branch_window_days}<dt>Branch window</dt><dd>{meta.branch_window_days} days</dd>{/if}
       </dl>

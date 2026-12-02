@@ -50,7 +50,7 @@ Otherwise it is fetched. `--dry-run` stops here and prints `fetch` / `reuse` per
 
 Each new repo entry also keeps, from the old one (matched by project ID): `migration` (always, a decision made in the web UI) and, for frameworks, `tags` (the release tag poms, unless `--full`).
 
-Repos in the old file that are no longer in the inventory (deleted, archived, moved out of the groups, or no longer visible) are kept with `status: gone` and a `gone_since` timestamp. Their poms stay in the resolver index, since published artifacts outlive their repo. After the analysis, a gone repo stays only if it has a migration decision or a kept repo needs its poms (see [analysis.md](analysis.md#what-is-kept)).
+Repos in the old file that are no longer in the inventory (deleted, archived, moved out of the groups, or no longer visible) are dropped, with their facts and any migration decision, and counted in `meta.last_run.gone`. Their poms leave the resolver index too: a kept repo whose parent or BOM only such a repo published gets an `unresolved_parent` or an unresolved version.
 
 Repos dropped by an earlier run (non-Maven, or Maven without Spark and needed by no Spark repo) are not in the old file, so they have nothing to reuse: their branches are fetched again on every run.
 
@@ -95,7 +95,7 @@ A failure never makes the tool forget what it knew:
 |---|---|---|
 | Branch listing fails for a repo | The previous run's branches and facts are kept; repo gets `inventory_error`. | `inventory_error` |
 | A branch's new commit can't be read | The previous facts of that branch are kept, `facts_sha` names the commit they come from, and `sha` is the new head. | `fetch_error` (with `facts_sha`) |
-| Same, with no earlier facts | Branch has no `maven` field, so its kind is `unknown`. | `fetch_error` |
+| Same, with no earlier facts | Branch has no `maven` field, so its kind is `unknown`. A repo with no other readable Maven branch is `unknown` and dropped after the analysis; the next run reads it again. | `fetch_error` |
 | Tag listing fails | Previous `latest_tag` is kept. | none (logged) |
 | A release tag can't be read | Nothing stored; tried again next run. | `framework_version_not_in_crawl` |
 

@@ -140,16 +140,14 @@
   "meta": {
     "branch_window_days": 90,
     "counts": {
-      "adhoc": 2,
+      "adhoc": 3,
       "frameworks": 4,
-      "gone": 1,
       "linked": 14,
-      "maven": 20,
+      "maven": 21,
       "non_maven": 0,
       "repos_seen": 21,
       "spark": 18,
-      "spark_unknown": 1,
-      "unknown": 1
+      "spark_unknown": 1
     },
     "exclude_branches": [
       "dependabot/*",
@@ -178,13 +176,15 @@
     ],
     "last_run": {
       "api_requests": 0,
-      "branches": 31,
+      "branches": 32,
       "dropped": {
+        "gone": 0,
         "no_spark": 3,
-        "non_maven": 4
+        "non_maven": 4,
+        "unknown": 0
       },
       "fetch_errors": 2,
-      "fetched": 7,
+      "fetched": 8,
       "gone": 1,
       "missing_groups": [
         "archive"
@@ -1713,107 +1713,6 @@
       },
       "web_url": "https://gitlab.example.com/payments/notifications"
     },
-    "payments/old-gateway": {
-      "branches": {
-        "main": {
-          "committed_at": "2025-10-16T09:30:00+01:00",
-          "default": true,
-          "framework_links": [
-            {
-              "artifact": "com.acme.platform:acme-core",
-              "behind": true,
-              "declared": "${acme.version}",
-              "framework": "platform/acme-framework",
-              "framework_latest": "3.5.0",
-              "managed_by": "com.acme.platform:acme-parent:3.3.0",
-              "pom": "pom.xml",
-              "resolved": "3.3.0",
-              "status": "managed",
-              "type": "dependency"
-            },
-            {
-              "artifact": "com.acme.platform:acme-parent",
-              "behind": true,
-              "declared": "3.3.0",
-              "framework": "platform/acme-framework",
-              "framework_latest": "3.5.0",
-              "pom": "pom.xml",
-              "resolved": "3.3.0",
-              "status": "resolved",
-              "type": "parent"
-            }
-          ],
-          "kind": "linked",
-          "maven": true,
-          "poms": [
-            {
-              "artifactId": "old-gateway",
-              "dependencies": [
-                {
-                  "artifactId": "acme-core",
-                  "groupId": "com.acme.platform"
-                }
-              ],
-              "groupId": "com.acme.apps",
-              "packaging": "jar",
-              "parent": {
-                "artifactId": "acme-parent",
-                "groupId": "com.acme.platform",
-                "version": "3.3.0"
-              },
-              "path": "pom.xml",
-              "version": "1.0.0"
-            }
-          ],
-          "sha": "o1d0001",
-          "spark": {
-            "frameworks": [
-              "platform/acme-framework"
-            ],
-            "scala": [
-              "2.12"
-            ],
-            "scopes": [
-              "provided"
-            ],
-            "usages": [
-              {
-                "artifact": "org.apache.spark:spark-sql_2.12",
-                "declared": "${spark.version}",
-                "framework": "platform/acme-framework",
-                "pom": "pom.xml",
-                "resolved": "3.3.2",
-                "scope": "provided",
-                "status": "transitive",
-                "through": "com.acme.platform:acme-core:3.3.0 (platform/acme-framework)",
-                "via": "framework"
-              }
-            ],
-            "uses": "yes",
-            "version": "3.3.2",
-            "version_status": "transitive",
-            "versions": [
-              "3.3.2"
-            ],
-            "via": [
-              "framework"
-            ]
-          }
-        }
-      },
-      "default_branch": "main",
-      "gone_since": "2026-11-20T08:30:00+00:00",
-      "kind": "gone",
-      "migration": {
-        "in_scope": false,
-        "reason": "replaced by payment-api",
-        "updated_at": "2026-11-19T09:30:00+01:00"
-      },
-      "name": "old-gateway",
-      "project_id": 1999,
-      "status": "gone",
-      "web_url": "https://gitlab.example.com/payments/old-gateway"
-    },
     "payments/payment-api": {
       "branches": {
         "feature/sca-v2": {
@@ -3010,19 +2909,44 @@
     },
     "web/analytics-proxy": {
       "branches": {
-        "main": {
+        "feature/edge-cache": {
           "committed_at": "2026-11-19T09:30:00+01:00",
-          "default": true,
+          "default": false,
           "fetch_error": "500 Internal Server Error on repository/tree",
           "kind": "unknown",
-          "sha": "a9x0001",
+          "sha": "a9x0002",
           "spark": {
             "uses": "unknown"
+          }
+        },
+        "main": {
+          "committed_at": "2026-11-14T09:30:00+01:00",
+          "default": true,
+          "framework_links": [],
+          "kind": "adhoc",
+          "maven": true,
+          "poms": [
+            {
+              "artifactId": "analytics-proxy",
+              "groupId": "com.acme.web",
+              "packaging": "jar",
+              "parent": {
+                "artifactId": "spring-boot-starter-parent",
+                "groupId": "org.springframework.boot",
+                "version": "3.3.5"
+              },
+              "path": "pom.xml",
+              "version": "1.0.0"
+            }
+          ],
+          "sha": "a9x0001",
+          "spark": {
+            "uses": "no"
           }
         }
       },
       "default_branch": "main",
-      "kind": "unknown",
+      "kind": "adhoc",
       "name": "analytics-proxy",
       "project_id": 1998,
       "spark": {
@@ -3479,16 +3403,16 @@
       }
     },
     {
-      "branch": "main",
+      "branch": "feature/edge-cache",
       "detail": "500 Internal Server Error on repository/tree",
-      "facts_sha": "m3d0001",
-      "repo": "web/media-service",
+      "repo": "web/analytics-proxy",
       "type": "fetch_error"
     },
     {
       "branch": "main",
       "detail": "500 Internal Server Error on repository/tree",
-      "repo": "web/analytics-proxy",
+      "facts_sha": "m3d0001",
+      "repo": "web/media-service",
       "type": "fetch_error"
     },
     {
@@ -3603,11 +3527,12 @@
       "type": "spark_version_unresolved"
     },
     {
-      "count": 1,
+      "count": 2,
       "detail": "parent not found in the crawl (external, e.g. Nexus)",
       "parent": "org.springframework.boot:spring-boot-starter-parent",
       "poms": [
-        "payments/refunds@main:pom.xml"
+        "payments/refunds@main:pom.xml",
+        "web/analytics-proxy@main:pom.xml"
       ],
       "type": "unresolved_parent",
       "versions": [
