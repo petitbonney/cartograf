@@ -31,11 +31,14 @@ A repo with no branches is recorded with `empty_repo: true`.
 Per repo ([`select_branches`](../cartograf/crawl.py)):
 
 1. The default branch, always.
-2. The other branch with the most recent commit, if:
-   - its commit is newer than `--branch-window-days` (default 90, stored in `meta`), and
-   - it does not match an excluded pattern: `dependabot/*`, `renovate/*`, `renovate-*`, plus any `--exclude-branch` globs.
+2. The `--extra-branches` other branches with the most recent commits (default 3, stored in `meta`), leaving out a branch when:
+   - it matches an excluded pattern: `dependabot/*`, `renovate/*`, `renovate-*`, plus any `--exclude-branch` globs,
+   - GitLab reports it as merged into the default branch (`merged`), so it holds nothing the default branch lacks, or
+   - its head is a commit already picked (a copy of another selected branch).
 
-Ties on commit date are broken by branch name. Each selected branch is analyzed and stored on its own. When the two branches use different framework versions, a `branch_disagreement` review item is raised.
+There is no age limit: in teams that branch off and never merge back, the default branch can be abandoned and the live code can sit on a branch untouched for months. Undated branches come last; ties on commit date are broken by branch name. All of this comes from the branch listing, so it costs no extra request; each selected branch then costs one tree request plus its poms (step 5), once per head commit.
+
+Each selected branch is analyzed and stored on its own; a repo uses Spark if any of them does. Branch versions are compared between the default branch and the most recent other branch only: when they differ, a `branch_disagreement` (framework) or `spark_branch_disagreement` review item is raised.
 
 ## 4. Incremental skip
 

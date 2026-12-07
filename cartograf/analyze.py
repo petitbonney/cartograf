@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from datetime import datetime, timezone
 
 from . import spark
 from .resolver import (
@@ -27,6 +28,36 @@ from .resolver import (
 
 LINK_TYPES = ("parent", "bom", "dependency", "plugin")
 TAG_PREFIX = "tag:"
+
+
+def parse_ts(s: str | None) -> datetime | None:
+    if not s:
+        return None
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def recency_key(name: str, committed: str | None) -> tuple:
+    """Sort key for branches: most recent commit first, undated last, ties by name."""
+    ts = parse_ts(committed)
+    return (ts is None, -(ts.timestamp() if ts else 0), name)
+
+
+def _by_recency(r: dict, names) -> list[str]:
+    branches = r.get("branches") or {}
+    return sorted(names, key=lambda n: recency_key(n, (branches.get(n) or {}).get("committed_at")))
+
+
+def compared_branches(r: dict) -> list[str]:
+    """The branches whose versions are compared: the default branch and the most recently
+    committed other branch (fewer when the repo has fewer)."""
+    branches = r.get("branches") or {}
+    default = [n for n, b in branches.items() if b.get("default")]
+    others = _by_recency(r, [n for n, b in branches.items() if not b.get("default")])
+    return default[:1] + others[:1]
 
 
 def is_framework(repo_path: str, repo: dict, suffix: str) -> bool:
@@ -209,7 +240,8 @@ def analyze(state: dict) -> dict:
             counts["spark"] += 1
         elif rs["uses"] == "unknown":
             counts["spark_unknown"] += 1
-        multi = {br: v for br, s in branch_spark.items() if (v := s.get("versions"))}
+        compared = compared_branches(r)
+        multi = {br: v for br in compared if (v := branch_spark.get(br, {}).get("versions"))}
         if len(multi) > 1 and len({tuple(v) for v in multi.values()}) > 1:
             review.append({"type": "spark_branch_disagreement", "repo": path, "versions": multi})
 
@@ -219,9 +251,10 @@ def analyze(state: dict) -> dict:
         else:
             r.pop("uses", None)
         for fw, per_branch in uses_sorted.items():
-            if len(per_branch) > 1 and len({tuple(v) for v in per_branch.values()}) > 1:
+            pair = {br: vs for br, vs in per_branch.items() if br in compared}
+            if len(pair) > 1 and len({tuple(v) for v in pair.values()}) > 1:
                 review.append({"type": "branch_disagreement", "repo": path, "framework": fw,
-                               "versions": per_branch})
+                               "versions": pair})
             if fw in frameworks:
                 frameworks[fw]["used_by"].append(path)
             if is_fw:
@@ -342,7 +375,7 @@ def _spark_review(repo: str, branch: str, bs: dict) -> list[dict]:
 
 def _repo_spark(r: dict, branch_spark: dict[str, dict]) -> dict:
     """Repo-level Spark summary. The reference branch is the default branch when it uses
-    Spark, else the first other branch that does."""
+    Spark, else the most recently committed other branch that does."""
     using = [br for br, s in branch_spark.items() if s["uses"] == "yes"]
     if not using:
         uses = "unknown" if any(s["uses"] == "unknown" for s in branch_spark.values()) or (
@@ -350,7 +383,7 @@ def _repo_spark(r: dict, branch_spark: dict[str, dict]) -> dict:
         out: dict = {"uses": uses}
     else:
         default = next((br for br, b in (r.get("branches") or {}).items() if b.get("default")), None)
-        ref = default if default in using else sorted(using)[0]
+        ref = default if default in using else _by_recency(r, using)[0]
         bs = branch_spark[ref]
         out = {
             "uses": "yes",

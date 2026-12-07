@@ -1,5 +1,3 @@
-from datetime import datetime, timezone
-
 import pytest
 
 from cartograf import FACTS_VERSION
@@ -7,7 +5,6 @@ from cartograf.analyze import analyze
 from cartograf.crawl import CrawlConfig, crawl, select_branches
 from conftest import pom
 
-NOW = datetime(2026, 11, 26, 12, 0, tzinfo=timezone.utc)
 RECENT = "2026-11-20T10:00:00.000+01:00"
 OLD = "2026-01-01T10:00:00Z"
 
@@ -16,20 +13,49 @@ def b(name, date):
     return {"name": name, "commit": {"id": f"sha-{name}", "committed_date": date}}
 
 
+BOTS = ["dependabot/*", "renovate/*", "renovate-*"]
+
+
 def test_select_branches_default_plus_most_recent():
     branches = [b("main", OLD), b("develop", "2026-11-01T00:00:00Z"), b("feature/new", RECENT),
                 b("renovate/foo", "2026-11-25T00:00:00Z"), b("dependabot/npm/x", "2026-11-25T00:00:00Z")]
-    picked = select_branches(branches, "main", 90, ["dependabot/*", "renovate/*", "renovate-*"], NOW)
+    picked = select_branches(branches, "main", 1, BOTS)
     assert [(p["name"], p["default"]) for p in picked] == [("main", True), ("feature/new", False)]
 
 
-def test_select_branches_window_excludes_old():
-    picked = select_branches([b("main", OLD), b("old-feature", OLD)], "main", 90, [], NOW)
-    assert [p["name"] for p in picked] == ["main"]
+def test_select_branches_several_newest_first():
+    branches = [b("main", OLD), b("a", "2026-03-01T00:00:00Z"), b("b", RECENT),
+                b("c", "2026-06-01T00:00:00Z"), b("d", "2026-02-01T00:00:00Z")]
+    picked = select_branches(branches, "main", 3, [])
+    assert [p["name"] for p in picked] == ["main", "b", "c", "a"]
+
+
+def test_select_branches_no_age_limit():
+    # Work never merged back: a branch untouched for years is still read.
+    picked = select_branches([b("main", "2019-01-01T00:00:00Z"), b("dev-2023", "2023-05-01T00:00:00Z")],
+                             "main", 3, [])
+    assert [p["name"] for p in picked] == ["main", "dev-2023"]
+
+
+def test_select_branches_skips_merged_and_same_commit():
+    main = b("main", OLD)
+    same = {"name": "copy-of-main", "commit": {"id": "sha-main", "committed_date": RECENT}}
+    twin = {"name": "twin", "commit": {"id": "sha-b", "committed_date": RECENT}}
+    merged = {**b("done", "2026-11-25T00:00:00Z"), "merged": True}
+    picked = select_branches([main, same, b("b", RECENT), twin, merged, b("old", "2025-01-01T00:00:00Z")],
+                             "main", 3, [])
+    assert [p["name"] for p in picked] == ["main", "b", "old"]
+
+
+def test_select_branches_undated_last_and_zero_extra():
+    undated = {"name": "x", "commit": {"id": "sha-x"}}
+    picked = select_branches([b("main", OLD), undated, b("y", OLD)], "main", 3, [])
+    assert [p["name"] for p in picked] == ["main", "y", "x"]
+    assert [p["name"] for p in select_branches([b("main", OLD), b("y", OLD)], "main", 0, [])] == ["main"]
 
 
 def test_select_branches_empty():
-    assert select_branches([], "main", 90, [], NOW) == []
+    assert select_branches([], "main", 3, []) == []
 
 
 def cfg(**kw):
@@ -50,7 +76,7 @@ def seed(fake):
 
 
 def run(fake, state, **kw):
-    new, stats = crawl(fake, state, cfg(**kw), NOW)
+    new, stats = crawl(fake, state, cfg(**kw))
     new.setdefault("meta", {}).update({"suffix": "-framework", "facts_version": FACTS_VERSION})
     return analyze(new), stats
 
@@ -211,19 +237,19 @@ def test_branch_listing_error_keeps_previous_branches(fake_gitlab):
 
 def test_missing_group_listed(fake_gitlab):
     seed(fake_gitlab)
-    new, stats = crawl(fake_gitlab, {}, CrawlConfig(groups=["grp", "nope"], suffix="-framework"), NOW)
+    new, stats = crawl(fake_gitlab, {}, CrawlConfig(groups=["grp", "nope"], suffix="-framework"))
     assert stats.missing_groups == ["nope"]
 
 
 def test_all_groups_missing_fails(fake_gitlab):
     from cartograf.gitlab_client import AuthError
     with pytest.raises(AuthError):
-        crawl(fake_gitlab, {}, CrawlConfig(groups=["nope"], suffix="-framework"), NOW)
+        crawl(fake_gitlab, {}, CrawlConfig(groups=["nope"], suffix="-framework"))
 
 
 def test_dry_run_fetches_nothing(fake_gitlab):
     seed(fake_gitlab)
-    _, stats = crawl(fake_gitlab, {}, cfg(), NOW, dry_run=True)
+    _, stats = crawl(fake_gitlab, {}, cfg(), dry_run=True)
     assert fake_gitlab.calls == []
     assert sorted(a for _, _, a in stats.plan) == ["fetch", "fetch", "fetch"]
 
@@ -245,7 +271,7 @@ def test_used_framework_releases_are_read_at_their_tags(fake_gitlab):
         "main": ("a1", RECENT, {"pom.xml": pom("anc", g="a", v="1", parent="fw:acme-parent:2.0.0")}),
     })
     c = cfg()
-    state, stats = crawl(fake_gitlab, {}, c, NOW)
+    state, stats = crawl(fake_gitlab, {}, c)
     state["meta"] = {"suffix": "-framework", "facts_version": FACTS_VERSION}
     read_used_releases(fake_gitlab, state, c, stats)
     analyze(state)
@@ -261,14 +287,14 @@ def test_used_framework_releases_are_read_at_their_tags(fake_gitlab):
 
     # Next run: the tag's poms are kept, nothing is read again for 3.4.0.
     fake_gitlab.calls.clear()
-    state2, stats2 = crawl(fake_gitlab, state, c, NOW)
+    state2, stats2 = crawl(fake_gitlab, state, c)
     read_used_releases(fake_gitlab, state2, c, stats2)
     assert state2["repos"]["grp/acme-framework"]["tags"] == fw["tags"]
     assert ("tags", 1, "3.4.0") not in fake_gitlab.calls
     assert stats2.tags_fetched == 0
 
     # --full drops stored tags; they are read again when still needed.
-    state3, stats3 = crawl(fake_gitlab, state2, cfg(full=True), NOW)
+    state3, stats3 = crawl(fake_gitlab, state2, cfg(full=True))
     assert "tags" not in state3["repos"]["grp/acme-framework"]
     read_used_releases(fake_gitlab, state3, c, stats3)
     assert stats3.tags_fetched == 1

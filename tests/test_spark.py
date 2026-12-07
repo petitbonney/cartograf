@@ -182,3 +182,36 @@ def test_framework_spark_versions_and_counts(result):
 def test_tag_poms_are_not_usages(result):
     # the tag's poms resolve versions but are not analyzed as a branch
     assert set(result["repos"]["grp/data-framework"]["branches"]) == {"main"}
+
+
+def test_abandoned_default_branch_uses_newest_spark_branch():
+    # main was left behind without Spark; work goes on in branches that are never merged back.
+    state = make_state({"grp/svc-forked": {
+        "main": {"pom.xml": pom("f", g="s", v="1")},
+        "dev-2024": {"pom.xml": pom("f", g="s", v="1", deps=(f"{SPARK_CORE}:3.3.2",))},
+        "dev-2025": {"pom.xml": pom("f", g="s", v="1", deps=(f"{SPARK_CORE}:3.5.1",))},
+        "a-docs": {"pom.xml": pom("f", g="s", v="1", deps=(f"{SPARK_CORE}:3.4.0",))},
+    }})
+    dates = {"main": "2022-01-01T00:00:00Z", "dev-2024": "2024-06-01T00:00:00Z",
+             "dev-2025": "2025-06-01T00:00:00Z", "a-docs": "2023-01-01T00:00:00Z"}
+    for name, b in state["repos"]["grp/svc-forked"]["branches"].items():
+        b["committed_at"] = dates[name]
+    result = analyze(state)
+    s = repo(result, "grp/svc-forked")
+    assert s["uses"] == "yes" and s["branch"] == "dev-2025" and s["version"] == "3.5.1"
+    assert set(s["versions"]) == {"dev-2024", "dev-2025", "a-docs"}
+    # main has no Spark: only main and the newest branch are compared, so no disagreement
+    assert not review(result, "spark_branch_disagreement", repo="grp/svc-forked")
+
+
+def test_disagreement_compares_default_with_newest_branch_only():
+    state = make_state({"grp/svc-three": {
+        "main": {"pom.xml": pom("t", g="s", v="1", deps=(f"{SPARK_CORE}:3.3.2",))},
+        "old": {"pom.xml": pom("t", g="s", v="1", deps=(f"{SPARK_CORE}:3.1.1",))},
+        "new": {"pom.xml": pom("t", g="s", v="1", deps=(f"{SPARK_CORE}:3.5.1",))},
+    }})
+    branches = state["repos"]["grp/svc-three"]["branches"]
+    branches["old"]["committed_at"] = "2023-01-01T00:00:00Z"
+    branches["new"]["committed_at"] = "2026-01-01T00:00:00Z"
+    [item] = review(analyze(state), "spark_branch_disagreement", repo="grp/svc-three")
+    assert item["versions"] == {"main": ["3.3.2"], "new": ["3.5.1"]}

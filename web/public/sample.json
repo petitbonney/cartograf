@@ -138,7 +138,6 @@
     }
   },
   "meta": {
-    "branch_window_days": 90,
     "counts": {
       "adhoc": 3,
       "frameworks": 4,
@@ -164,6 +163,7 @@
       "node_modules/*",
       "*/node_modules/*"
     ],
+    "extra_branches": 3,
     "facts_version": 1,
     "generated_at": "2026-11-20T08:30:00+00:00",
     "gitlab_url": "https://gitlab.example.com",

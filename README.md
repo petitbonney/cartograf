@@ -83,7 +83,7 @@ An older `cartography.yaml` is not read: the output is JSON only. Run once more 
 | `--groups a,b` / `--groups-file f` | group IDs or full paths (subgroups included, archived projects excluded) |
 | `--url` | GitLab base URL (else `$GITLAB_URL`) |
 | `--output` | JSON output and state file, default `cartography.json` |
-| `--branch-window-days N` | the "most recent branch" must have a commit in the last N days (default 90) |
+| `--extra-branches N` | besides the default branch, read the N most recently committed other branches, whatever their age (default 3; bot branches, branches merged into the default one and duplicate heads are skipped) |
 | `--exclude-branch GLOB` | extra branches to ignore (defaults: `dependabot/*`, `renovate/*`, `renovate-*`) |
 | `--exclude-pom-path GLOB` | extra pom paths to ignore (defaults skip `src/test`, `src/it`, `target`, `node_modules`) |
 | `--workers N` | concurrent API requests (default 8). Retries 429/5xx with backoff and honors `Retry-After` |
@@ -123,7 +123,7 @@ review:      # items that need a human look
 
 - `status`: `resolved` (explicit version), `managed` (no version, taken from dependencyManagement/pluginManagement of the parent chain or an imported BOM), `unresolved` (`resolved: null` plus a `reason`), `range`, `snapshot`.
 - `framework_latest`: the framework's latest release tag if it has one, else its default-branch pom version. `behind` is only set when the two versions are comparable.
-- Branches: the default branch, plus the most recently committed other branch inside the window. Each is analyzed separately.
+- Branches: the default branch, plus the 3 most recently committed other branches (`--extra-branches`), whatever their age. Each is analyzed separately; a repo uses Spark if any of them does.
 - `spark.version_status`: `resolved` (declared in the repo), `managed` (the repo's dependencyManagement, parents or BOMs), `transitive` (brought by a framework or library), `unresolved`, `conflict` (several Spark versions on one branch), `range`, `snapshot`. `spark.via`: `direct`, `parent`, `framework`, `library`.
 - API failures don't erase what is known. If a branch's new commit can't be read, its previous facts are kept and `facts_sha` names the commit they come from. If the branches can't be listed, the previous run's branches are kept and the repo gets `inventory_error`. With no earlier facts, the branch is `unknown`, and a repo with nothing read is dropped from the file. Both are retried on the next run.
 
@@ -132,13 +132,13 @@ review:      # items that need a human look
 | type | meaning |
 |---|---|
 | `spark_version_unresolved` / `spark_version_conflict` | a Spark branch whose version can't be read, or that has several |
-| `spark_branch_disagreement` | default and recent branch use different Spark versions (often an upgrade in progress) |
+| `spark_branch_disagreement` | default branch and most recent other branch use different Spark versions (often an upgrade in progress) |
 | `spark_signal` | a Spark-related library (Delta, a connector) without Spark |
 | `framework_version_not_in_crawl` | repos use framework versions that no branch or release tag provided |
 | `unresolved_parent` | parent not in the crawl (e.g. corporate or Spring parent in Nexus), grouped by parent with the poms using it. **Check this first after the first run**: a recurring corporate parent shows up here. |
 | `parent_version_not_in_crawl` | parent coordinates are crawled, but not at that version: no branch has it, and for a framework no release tag with it could be read. Managed versions inherited from it stay unresolved. |
 | `unresolved_version` / `range_version` / `snapshot_version` | per framework link |
-| `branch_disagreement` | default branch and recent branch use different framework versions |
+| `branch_disagreement` | default branch and most recent other branch use different framework versions |
 | `weak_signal` | the suffix appears in coordinates or `<url>`/`<scm>` that do not match a known framework (a framework outside the crawl, or naming drift) |
 | `pom_error` | unparsable or empty pom |
 | `fetch_error`, `inventory_error` | API failure reading a branch, or listing a repo's branches. Earlier facts are kept (`facts_sha` names their commit), and both are retried on the next run |

@@ -8,7 +8,7 @@
 - **Spark signals are name-based.** `com.sparkjava:spark-core` (a web framework) shows up as a Spark-related signal; it is never counted as Spark.
 - **Exact versions only across repos.** A parent or BOM from another repo is used only when that exact version is on a crawled branch or a framework release tag that was read. Framework releases repos use are read at their tags; a version with no matching tag is reported (`framework_version_not_in_crawl`), not guessed. Non-framework repos' releases are not read.
 - **Approximate version ordering** for `1.2.3[-qualifier]`. Anything else leaves `behind` unset.
-- **Two branches per repo** at most. Release branches older than the most recent one are not read.
+- **A few branches per repo**: the default branch and the `--extra-branches` (default 3) most recently committed others. A repo with Spark only on an older branch is missed unless N is raised.
 - **Visibility is the token user's.** Repos they can't see don't exist for the tool (`meta.token_user`).
 - **Latest tag** is taken from the 100 most recently updated tags of a framework.
 
@@ -29,10 +29,9 @@
 ## Open questions
 
 - Is there an intermediate corporate parent pom? The `unresolved_parent` items of a real run answer this; if it lives in GitLab, its group should be added.
-- Are the defaults right for this instance: a 90-day window for the recent branch, and the bot-branch patterns `dependabot/*`, `renovate/*`, `renovate-*`? Both are configurable per run and stored in `meta`.
+- Are the defaults right for this instance: 3 extra branches per repo, and the bot-branch patterns `dependabot/*`, `renovate/*`, `renovate-*`? Both are configurable per run and stored in `meta`.
 - If the output file becomes too large to diff comfortably, move pom facts to a sidecar cache.
 
 ## Possible next steps
 
 - Optional Nexus lookup for external parents and BOMs (read-only).
-- More branches per repo (e.g. `release/*`) behind an option.

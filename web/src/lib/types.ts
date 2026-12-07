@@ -163,7 +163,7 @@ export interface Meta {
   gitlab_url?: string
   suffix?: string
   groups?: string[]
-  branch_window_days?: number
+  extra_branches?: number
   token_user?: string
   counts?: Record<string, number>
   review_counts?: Record<string, number>

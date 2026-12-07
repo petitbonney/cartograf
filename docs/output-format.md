@@ -13,7 +13,7 @@ meta:
   token_user: jdoe                 # results reflect this user's visibility
   suffix: "-framework"
   groups: [grp-a, grp-b]
-  branch_window_days: 90
+  extra_branches: 3               # other branches read besides the default one
   exclude_branches: ["dependabot/*", "renovate/*", "renovate-*"]
   exclude_pom_paths: ["src/test/*", "*/src/test/*", ...]
   facts_version: 1                 # shape of stored pom facts; a change forces a full re-fetch
@@ -113,7 +113,7 @@ Field meanings are in [analysis.md](analysis.md) and [review.md](review.md).
 
 Per branch, `sha`, `committed_at`, `default`, `maven`, `poms`, `fetch_error`, `facts_sha` are **facts** from the crawl, and so are a framework's `tags`. Everything else (`kind`, `framework_links`, `uses`, `spark`, `frameworks`, `review`, `meta.counts`, `meta.review_counts`) is **derived** and recomputed on every run. `migration` is a **decision** made in the web UI: the crawl copies it forward by project ID and the analysis never changes it. Storing the parsed pom facts (not raw XML) keeps the file self-sufficient: the analysis can be redone for unchanged repos when the rules or the framework set change, with no network.
 
-`--suffix`, `--groups`, `--url`, and `--branch-window-days` default to the values stored in `meta`, so a later run needs no arguments.
+`--suffix`, `--groups`, `--url`, and `--extra-branches` default to the values stored in `meta`, so a later run needs no arguments.
 
 ## Determinism
 

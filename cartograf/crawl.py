@@ -7,10 +7,9 @@ import fnmatch
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
 
 from . import FACTS_VERSION
-from .analyze import is_framework
+from .analyze import is_framework, recency_key
 from .gitlab_client import AuthError, GitLabClient, GitLabError, NotFound
 from .pom_parser import PomParseError, is_pom_path, parse_pom
 from .progress import Progress
@@ -32,7 +31,7 @@ DEFAULT_EXCLUDE_POM_PATHS = [
 class CrawlConfig:
     groups: list[str]
     suffix: str
-    branch_window_days: int = 90
+    extra_branches: int = 3
     exclude_branches: list[str] = field(default_factory=lambda: list(DEFAULT_EXCLUDE_BRANCHES))
     exclude_pom_paths: list[str] = field(default_factory=lambda: list(DEFAULT_EXCLUDE_POM_PATHS))
     workers: int = 8
@@ -53,45 +52,44 @@ class CrawlStats:
     plan: list[tuple[str, str, str]] = field(default_factory=list)  # (repo, branch, action)
 
 
-def parse_ts(s: str | None) -> datetime | None:
-    if not s:
-        return None
-    try:
-        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-
-
 def select_branches(
     branches: list[dict],
     default_branch: str | None,
-    window_days: int,
+    extra: int,
     exclude: list[str],
-    now: datetime,
 ) -> list[dict]:
-    """Default branch + the most recently committed other branch (in window, not excluded)."""
+    """Default branch + the `extra` most recently committed other branches.
+
+    Other branches are left out when they match an excluded pattern, are merged into the
+    default branch (GitLab's `merged`), or point at a commit already picked. There is no age
+    limit: where work never goes back to the default branch, an old branch may be the live one.
+    """
     picked: list[dict] = []
+    seen: set[str] = set()
     by_name = {b["name"]: b for b in branches}
     if default_branch in by_name:
         picked.append(_branch_info(by_name[default_branch], True))
+        seen.add((by_name[default_branch].get("commit") or {}).get("id"))
     elif branches:
         log.warning("default branch %r not found among branches", default_branch)
 
-    cutoff = now - timedelta(days=window_days)
-    best, best_ts = None, None
-    for b in branches:
-        if b["name"] == default_branch:
+    candidates = [
+        b for b in branches
+        if b["name"] != default_branch
+        and not b.get("merged")
+        and not any(fnmatch.fnmatchcase(b["name"], pat) for pat in exclude)
+    ]
+    candidates.sort(key=lambda b: recency_key(b["name"], (b.get("commit") or {}).get("committed_date")))
+    others = 0
+    for b in candidates:
+        if others >= extra:
+            break
+        sha = (b.get("commit") or {}).get("id")
+        if sha in seen:
             continue
-        if any(fnmatch.fnmatchcase(b["name"], pat) for pat in exclude):
-            continue
-        ts = parse_ts((b.get("commit") or {}).get("committed_date"))
-        if ts is None or ts < cutoff:
-            continue
-        if best_ts is None or ts > best_ts or (ts == best_ts and b["name"] < best["name"]):
-            best, best_ts = b, ts
-    if best is not None:
-        picked.append(_branch_info(best, False))
+        seen.add(sha)
+        picked.append(_branch_info(b, False))
+        others += 1
     return picked
 
 
@@ -170,7 +168,6 @@ def crawl(
     client: GitLabClient,
     state: dict,
     cfg: CrawlConfig,
-    now: datetime,
     dry_run: bool = False,
 ) -> tuple[dict, CrawlStats]:
     """Return a new state with fresh inventory and pom facts (derived fields untouched)."""
@@ -256,7 +253,7 @@ def crawl(
         if not blist and not err:
             entry["empty_repo"] = True
         selected = select_branches(
-            blist, p.get("default_branch"), cfg.branch_window_days, cfg.exclude_branches, now
+            blist, p.get("default_branch"), cfg.extra_branches, cfg.exclude_branches
         )
         for b in selected:
             stats.branches += 1

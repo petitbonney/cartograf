@@ -163,7 +163,7 @@ Each usage has `pom`, `artifact`, `via`, `declared`, `resolved`, `status`, and w
 - `via`, `scala` (from the `_2.12` suffix), `scopes`, `frameworks`, `usages`
 - `signals`: Spark-related artifacts that are not Spark (`io.delta:*`, any group or artifact containing `spark`), with version and pom. They never make a repo use Spark.
 
-`repos.<path>.spark` summarizes the branches: `uses` is `yes` if any branch uses Spark, else `unknown` if any branch was never read, else `no`. `version` and `version_status` come from the default branch when it uses Spark, else from the first other branch that does (`branch` names it). `versions` holds the versions per branch. `via`, `scala`, `frameworks` and `signals` (as `groupId:artifactId`) cover all branches.
+`repos.<path>.spark` summarizes the branches: `uses` is `yes` if any branch uses Spark, else `unknown` if any branch was never read, else `no`. `version` and `version_status` come from the default branch when it uses Spark, else from the most recently committed other branch that does (`branch` names it). `versions` holds the versions per branch. `via`, `scala`, `frameworks` and `signals` (as `groupId:artifactId`) cover all branches.
 
 `meta.counts.spark` and `meta.counts.spark_unknown` count kept repos. A kept repo is Spark `unknown` when a branch was never read and no read branch uses Spark.
 

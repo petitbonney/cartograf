@@ -236,7 +236,7 @@
         <dt>Fetch errors</dt><dd>{fmtNum(run.fetch_errors)}</dd>
         <dt>No longer visible</dt><dd>{fmtNum(run.gone)} <span class="muted">(dropped)</span></dd>
         <dt>API requests</dt><dd>{fmtNum(run.api_requests)}</dd>
-        {#if meta.branch_window_days}<dt>Branch window</dt><dd>{meta.branch_window_days} days</dd>{/if}
+        {#if meta.extra_branches != null}<dt>Branches read</dt><dd>default + {meta.extra_branches} most recent</dd>{/if}
       </dl>
     </section>
   {/if}

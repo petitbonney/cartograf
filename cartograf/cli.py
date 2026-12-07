@@ -35,7 +35,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--groups-file", type=Path, help="file with one group per line (# comments ok)")
     ap.add_argument("--url", help="GitLab base URL (default: $GITLAB_URL)")
     ap.add_argument("--output", type=Path, help=f"JSON state/output file (default: {store.DEFAULT_OUTPUT})")
-    ap.add_argument("--branch-window-days", type=int, help="age window for the most recent branch (default 90)")
+    ap.add_argument("--extra-branches", type=int, metavar="N",
+                    help="besides the default branch, read the N most recently committed other branches (default 3)")
     ap.add_argument("--exclude-branch", action="append", metavar="PATTERN", default=[],
                     help="extra branch glob to ignore (repeatable); defaults: " + ", ".join(DEFAULT_EXCLUDE_BRANCHES))
     ap.add_argument("--exclude-pom-path", action="append", metavar="PATTERN", default=[],
@@ -116,11 +117,14 @@ def main(argv: list[str] | None = None) -> int:
         log.error("GITLAB_TOKEN is not set (personal access token with read_api scope)")
         return 2
 
-    window = args.branch_window_days or meta.get("branch_window_days") or 90
+    extra = args.extra_branches if args.extra_branches is not None else meta.get("extra_branches", 3)
+    if extra < 0:
+        log.error("--extra-branches must be 0 or more")
+        return 2
     cfg = CrawlConfig(
         groups=groups,
         suffix=suffix,
-        branch_window_days=window,
+        extra_branches=extra,
         exclude_branches=DEFAULT_EXCLUDE_BRANCHES + args.exclude_branch,
         exclude_pom_paths=DEFAULT_EXCLUDE_POM_PATHS + args.exclude_pom_path,
         workers=max(1, args.workers),
@@ -133,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         user = client.current_user()
         log.info("authenticated as %s on %s", user.get("username"), url)
-        new_state, stats = crawl(client, state, cfg, now, dry_run=args.dry_run)
+        new_state, stats = crawl(client, state, cfg, dry_run=args.dry_run)
         if cfg.fetch_tags and not args.dry_run:
             new_state.setdefault("meta", {})["suffix"] = suffix
             read_used_releases(client, new_state, cfg, stats)
@@ -165,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
             "gitlab_url": url,
             "suffix": suffix,
             "groups": groups,
-            "branch_window_days": window,
+            "extra_branches": extra,
             "exclude_branches": cfg.exclude_branches,
             "exclude_pom_paths": cfg.exclude_pom_paths,
             "token_user": user.get("username"),
@@ -183,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
             },
         }
     )
+    m.pop("branch_window_days", None)  # replaced by extra_branches
     dropped = analyze_and_prune(new_state)
     m["last_run"]["dropped"] = dropped
     store.save(output, new_state)

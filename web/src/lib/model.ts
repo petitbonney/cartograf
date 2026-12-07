@@ -251,7 +251,7 @@ export const REVIEW_INFO: Record<string, { title: string; description: string }>
   },
   spark_branch_disagreement: {
     title: 'Spark differs between branches',
-    description: 'The default and the recent branch use different Spark versions: often an upgrade in progress.',
+    description: 'The default branch and the most recent other branch use different Spark versions: often an upgrade in progress.',
   },
   spark_signal: {
     title: 'Spark-related library without Spark',
@@ -288,7 +288,7 @@ export const REVIEW_INFO: Record<string, { title: string; description: string }>
   snapshot_version: { title: 'Snapshot version', description: 'A framework link on a -SNAPSHOT version.' },
   branch_disagreement: {
     title: 'Branch disagreement',
-    description: 'The default branch and the recent branch use different framework versions.',
+    description: 'The default branch and the most recent other branch use different framework versions.',
   },
   weak_signal: {
     title: 'Weak signal',

@@ -24,7 +24,7 @@ This sits on a cartography of Maven dependencies across GitLab repositories, foc
 | Link detection | Match on Maven coordinates (`groupId:artifactId`) published by framework repos, not on text search for the suffix. | Text search gives false positives; coordinates are what Maven uses. Text hits that don't match are still reported as `weak_signal`. |
 | Analysis scope | Static parsing of `pom.xml`. No `mvn`, no transitive resolution, no profiles. | Fast, safe (no code from the repos runs), no Nexus access needed. |
 | Never guess | A version that cannot be resolved from crawled data is `null` with a `reason`, and goes to `review`. | A wrong version is worse than an honest unknown. |
-| Branches | Default branch plus the most recently committed other branch, if committed within a window (default 90 days) and not a bot branch. | There is no branch convention; this catches in-progress upgrades without reading every branch. |
+| Branches | Default branch plus the 3 most recently committed other branches (`--extra-branches`), whatever their age, skipping bot branches, branches merged into the default one and duplicate heads. | There is no branch convention, and work often never goes back to the default branch: a single recent branch inside a 90-day window missed repos whose live code sat on an older or second branch. Recency comes free with the branch listing; "commits ahead of the default branch" would cost a request per branch and favours old, long-diverged branches when the default branch is abandoned. |
 | Re-runs | Incremental: only (project, branch) pairs whose head SHA changed are re-fetched. `--full` re-fetches everything. | Hundreds of repos; most don't change between runs. |
 | Output | One JSON file, which is also the incremental state. Deterministic so it diffs in git. YAML was dropped. | One artifact to keep, share, and diff. JSON has no type guessing (`3.10` stays a string without quoting rules), and the web UI can write it back without a YAML library. |
 | State key | Repos are matched across runs by **project ID**; displayed by path. | Renames and moves change the path, not the ID. |
@@ -42,6 +42,6 @@ This sits on a cartography of Maven dependencies across GitLab repositories, foc
 
 ## Scope
 
-In scope: frameworks and their users within the given groups, as visible to the token's user, on up to two branches per repo.
+In scope: frameworks and their users within the given groups, as visible to the token's user, on up to four branches per repo (with the default `--extra-branches`).
 
 Out of scope: see [limits-and-future.md](limits-and-future.md).

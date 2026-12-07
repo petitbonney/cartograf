@@ -13,6 +13,14 @@ def test_missing_token_fails_clearly(tmp_path, monkeypatch, caplog):
     assert not (tmp_path / "out.json").exists()
 
 
+def test_negative_extra_branches_is_refused(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("GITLAB_TOKEN", "t")
+    rc = cli.main(["--suffix=-framework", "--groups", "g", "--url", "https://gitlab.test",
+                   "--extra-branches", "-1", "--output", str(tmp_path / "out.json")])
+    assert rc == 2
+    assert "--extra-branches" in caplog.text
+
+
 def test_analyze_only_from_stored_facts(tmp_path, capsys):
     state = make_state({
         "grp/x-framework": {"main": {"pom.xml": pom("x", g="x", v="3.10")}},
