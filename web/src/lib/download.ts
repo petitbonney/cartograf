@@ -50,8 +50,8 @@ export function applyScopeEdits(data: Cartography, edits: ScopeEdits): Cartograp
 const two = (n: number) => String(n).padStart(2, '0')
 
 /** `cartography-2026-11-30T15-30.json`, local time. No colons: they are not allowed in Windows file names. */
-export function downloadName(d: Date): string {
-  return `cartography-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}-${two(d.getMinutes())}.json`
+export function downloadName(d: Date, prefix = 'cartography'): string {
+  return `${prefix}-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}-${two(d.getMinutes())}.json`
 }
 
 /** Local time with its offset and no milliseconds, like Python's isoformat(timespec="seconds"). */

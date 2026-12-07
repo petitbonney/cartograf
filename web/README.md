@@ -20,6 +20,23 @@ Unsaved changes are also kept in the browser (`localStorage`) as you make them, 
 
 Only decisions are stored, as `repos.<path>.migration: {in_scope: true|false, reason, framework, skipped, updated_at}`; a repository without one, or skipped (`in_scope: false, skipped: true`), is undecided. The download uses the CLI's exact formatting, so it diffs cleanly. Pass it to the next run with `--output`: the crawl keeps the flags, renamed repos included (a repo no longer visible is dropped with its flag).
 
+**Scope list (JSON)**, in the Overview's migration scope card, downloads the repositories in the migration (frameworks included) as `migration-scope-YYYY-MM-DDTHH-MM.json`, sorted by path. Each entry has the repository's `path`, its `kind` (`framework`, `linked`: uses a framework, or `adhoc`: Maven, no framework), the `frameworks` it uses (for a framework, the frameworks it builds on; empty for an ad hoc repository), its `project_id`, `default_branch` and GitLab `web_url`:
+
+```json
+[
+  {
+    "path": "grp/svc",
+    "kind": "linked",
+    "frameworks": ["grp/acme-framework"],
+    "project_id": 456,
+    "default_branch": "main",
+    "web_url": "https://gitlab.example.com/grp/svc"
+  }
+]
+```
+
+It follows the page, unsaved changes included. Undecided, skipped and left-out repositories are not listed. It does not touch the data file or its unsaved changes.
+
 Version health compares each framework link with the framework's latest version: up to date, behind, unresolved (no version found), or not comparable (ranges, or versions that can't be ordered).
 
 ## Data

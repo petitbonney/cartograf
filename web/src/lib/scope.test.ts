@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ScopeEdits } from './download'
 import { buildModel } from './model'
-import { decision, isSkipped, sameScope, scopeChanges, scopeQueue, skippedRepos } from './scope'
+import { decision, isSkipped, sameScope, scopeChanges, scopeList, scopeListText, scopeQueue, skippedRepos } from './scope'
 import type { Cartography, Migration, Repo, SparkUses } from './types'
 
 const NOW = '2026-11-30T12:00:00+01:00'
@@ -180,5 +180,72 @@ describe('scopeQueue', () => {
   it('leaves out what is decided', () => {
     const q = scopeQueue(model, (p) => (p === 'p/alone' ? { in_scope: true } : null), [])
     expect(q.map((i) => i.path)).not.toContain('p/alone')
+  })
+})
+
+describe('scopeList', () => {
+  const listed: Cartography = {
+    meta: { gitlab_url: 'https://gl.test' },
+    frameworks: { 'g/b-framework': { used_by: ['g/svc'] }, 'g/a-framework': { used_by: ['g/b-framework'] } },
+    repos: {
+      'g/svc': {
+        ...repo('yes', ['g/b-framework']),
+        kind: 'linked',
+        uses: { 'g/b-framework': { main: ['2.0'] } },
+        project_id: 7,
+        web_url: 'https://gl.test/g/svc',
+        migration: { in_scope: true },
+      },
+      'g/b-framework': {
+        ...repo('yes', ['g/a-framework']),
+        kind: 'framework',
+        uses: { 'g/a-framework': { main: ['1.0'] } },
+        migration: { in_scope: true },
+      },
+      'g/adhoc': { ...repo('unknown'), kind: 'adhoc' },
+      'g/out': { ...repo('yes'), kind: 'adhoc', migration: { in_scope: false } },
+      'g/skipped': { ...repo('yes'), kind: 'adhoc', migration: { in_scope: false, skipped: true } },
+    },
+    review: [],
+  }
+  const m = buildModel(listed)
+  const fromFile = (p: string) => listed.repos[p]?.migration ?? null
+
+  it('lists the repos put in, with their kind and the frameworks they use', () => {
+    expect(scopeList(m, fromFile)).toEqual([
+      {
+        path: 'g/b-framework',
+        kind: 'framework',
+        frameworks: ['g/a-framework'],
+        project_id: null,
+        default_branch: 'main',
+        // no web_url stored: built from the GitLab URL
+        web_url: 'https://gl.test/g/b-framework',
+      },
+      {
+        path: 'g/svc',
+        kind: 'linked',
+        frameworks: ['g/b-framework'],
+        project_id: 7,
+        default_branch: 'main',
+        web_url: 'https://gl.test/g/svc',
+      },
+    ])
+  })
+
+  it('follows the changes not downloaded yet', () => {
+    const edits: ScopeEdits = { 'g/adhoc': { in_scope: true }, 'g/b-framework': null }
+    const list = scopeList(m, (p) => (p in edits ? edits[p] : fromFile(p)))
+    expect(list.map((e) => [e.path, e.kind, e.frameworks])).toEqual([
+      ['g/adhoc', 'adhoc', []],
+      ['g/svc', 'linked', ['g/b-framework']],
+    ])
+  })
+
+  it('writes indented JSON with a final newline', () => {
+    expect(scopeListText([])).toBe('[]\n')
+    const text = scopeListText(scopeList(m, fromFile))
+    expect(text.startsWith('[\n  {\n    "path": "g/b-framework",\n    "kind": "framework",')).toBe(true)
+    expect(text.endsWith('}\n]\n')).toBe(true)
   })
 })

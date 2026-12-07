@@ -303,6 +303,13 @@ a:focus-visible {
   background: var(--surface-2);
   text-decoration: none;
 }
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn:disabled:hover {
+  background: var(--surface);
+}
 .btn.primary {
   background: var(--accent);
   border-color: var(--accent);

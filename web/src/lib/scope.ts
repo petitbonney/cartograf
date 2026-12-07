@@ -156,3 +156,36 @@ export function scopeQueue(
 export function skippedRepos(model: Model, migrationOf: (path: string) => Migration | null): string[] {
   return model.repos.filter((r) => migratable(r) && isSkipped(migrationOf(r.path))).map((r) => r.path)
 }
+
+// -- the list of repos in the migration ----------------------------------------------
+
+/** One repo in the migration, as the downloaded scope list holds it. */
+export interface ScopeEntry {
+  path: string
+  /** framework | linked (uses a framework) | adhoc (Maven, no framework) */
+  kind: string
+  /** the frameworks it uses (for a framework: the frameworks it builds on); empty for an ad hoc repo */
+  frameworks: string[]
+  project_id: number | null
+  default_branch: string | null
+  web_url: string | null
+}
+
+/** The repos put in the migration (frameworks included), by path, with the scope changes not downloaded yet. */
+export function scopeList(model: Model, migrationOf: (path: string) => Migration | null): ScopeEntry[] {
+  return model.repos
+    .filter((r) => migrationOf(r.path)?.in_scope === true)
+    .map(({ path, kind, repo, webUrl }) => ({
+      path,
+      kind,
+      frameworks: Object.keys(repo.uses ?? {}).sort(),
+      project_id: repo.project_id ?? null,
+      default_branch: repo.default_branch ?? null,
+      web_url: webUrl,
+    }))
+}
+
+/** The file's text: two-space indentation and a final newline. */
+export function scopeListText(entries: ScopeEntry[]): string {
+  return JSON.stringify(entries, null, 2) + '\n'
+}

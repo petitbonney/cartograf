@@ -148,7 +148,7 @@ review:      # items that need a human look
 
 [web/](web/) is a static web UI for the output file. It shows:
 
-- the Spark migration scope: a **Scope** page to decide repo by repo (swipe or arrow keys), a checkbox per repo, and a **Download JSON** button for the updated file
+- the Spark migration scope: a **Scope** page to decide repo by repo (swipe or arrow keys), a checkbox per repo, a **Download JSON** button for the updated file, and a **Scope list (JSON)** button on the Overview for the list of repos in the migration, each marked framework, linked (with the frameworks it uses) or ad hoc
 - Spark versions and how Spark comes in
 - frameworks and the versions in use
 - per-repo details with links to GitLab

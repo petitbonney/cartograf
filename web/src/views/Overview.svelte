@@ -39,6 +39,8 @@
   // -- Spark migration scope (follows the scope changes made in this page)
   const sparkRows = $derived(model.repos.filter((r) => r.sparkUses === 'yes'))
   const inScope = $derived(sparkRows.filter((r) => store.inScope(r.path)))
+  // Every repo in the migration, Spark not known yet included: what the scope list holds.
+  const listed = $derived(model.repos.filter((r) => store.inScope(r.path)).length)
   const migratableRows = $derived(model.repos.filter(migratable))
   const outCount = $derived(migratableRows.filter((r) => store.decisionOf(r.path) === 'out').length)
   const todoCount = $derived(migratableRows.filter((r) => store.decisionOf(r.path) === 'undecided').length)
@@ -81,7 +83,19 @@
   <section class="card spark">
     <header>
       <h2>Spark migration scope</h2>
-      <a href="#/scope">Decide on the Scope page →</a>
+      <div class="head-actions">
+        <a href="#/scope">Decide on the Scope page →</a>
+        <button
+          class="btn"
+          disabled={!listed}
+          onclick={() => store.downloadScopeList()}
+          title={listed
+            ? `Download the ${plural(listed, 'repository', 'repositories')} in the migration as JSON: path, kind (framework, linked, ad hoc), the frameworks used and the GitLab link${store.pending ? '. Unsaved changes included' : ''}`
+            : 'Nothing is in the migration yet'}
+        >
+          Scope list (JSON)
+        </button>
+      </div>
     </header>
     <div class="tiles">
       <StatTile label="Use Spark" value={t.spark.yes} sub="active repositories" href={href(['repos'], { spark: 'yes' })} />
@@ -232,6 +246,12 @@
   .page > section,
   .page > .grid {
     margin-bottom: 16px;
+  }
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
   }
   .spark .tiles {
     margin-top: 4px;

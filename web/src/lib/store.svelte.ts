@@ -4,7 +4,7 @@ import { fmtDateTime, plural } from './format'
 import { History } from './history'
 import { buildModel, type Model } from './model'
 import { parseCartography } from './parse'
-import { decision, isSkipped, sameScope, scopeChanges, type Decision } from './scope'
+import { decision, isSkipped, sameScope, scopeChanges, scopeList, scopeListText, type Decision } from './scope'
 import type { Migration } from './types'
 
 /**
@@ -209,6 +209,16 @@ class DataStore {
     this.source = name
     this.fileId = fingerprint(text)
     this.resetEdits()
+  }
+
+  /**
+   * Download the list of repos in the migration (`migration-scope-<date>.json`), as the page
+   * shows it: scope changes not downloaded yet included. The data file is left as it is.
+   */
+  downloadScopeList() {
+    if (!this.model) return
+    const entries = scopeList(this.model, (p) => this.migrationOf(p))
+    saveText(scopeListText(entries), downloadName(new Date(), 'migration-scope'))
   }
 
   async loadFile(file: File) {
