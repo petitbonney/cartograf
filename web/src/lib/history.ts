@@ -20,6 +20,11 @@ export class History<T> {
     return this.future.length > 0
   }
 
+  /** How many steps can be undone. */
+  get size(): number {
+    return this.past.length
+  }
+
   /** A new change: it can be undone, and what was undone can no longer be redone. */
   push(label: string, before: T) {
     this.past.push({ label, value: before })

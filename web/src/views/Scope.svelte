@@ -1,5 +1,6 @@
 <script lang="ts">
   import KindBadge from '../components/KindBadge.svelte'
+  import MergePanel from '../components/MergePanel.svelte'
   import SparkChip from '../components/SparkChip.svelte'
   import VersionChip from '../components/VersionChip.svelte'
   import { fmtDate, fmtNum, plural } from '../lib/format'
@@ -10,6 +11,16 @@
   import type { ReviewItem } from '../lib/types'
 
   let { model }: { model: Model } = $props()
+
+  // -- merging the decisions of another file --
+
+  let mergeInput: HTMLInputElement
+  function onMergePick(e: Event) {
+    const input = e.currentTarget as HTMLInputElement
+    const file = input.files?.[0]
+    if (file) store.mergeFile(file).then(() => (last = null))
+    input.value = ''
+  }
 
   // -- the queue (follows every scope change, undo included) --
 
@@ -187,8 +198,20 @@
           : ''}
       </div>
       <div class="track"><span style:width="{total ? (decided / total) * 100 : 100}%"></span></div>
+      <input bind:this={mergeInput} type="file" accept=".json,application/json" hidden onchange={onMergePick} />
+      <button
+        class="btn ghost merge-btn"
+        onclick={() => mergeInput.click()}
+        title="Bring in the decisions made in an older copy of the file, e.g. after a crawl on a file without them. This file's repositories stay as they are."
+      >
+        Merge decisions from a file…
+      </button>
     </div>
   </div>
+
+  {#if store.mergeReport}
+    <MergePanel report={store.mergeReport} />
+  {/if}
 
   {#if inSkippedPass}
     <p class="pass">
@@ -376,6 +399,11 @@
     min-width: 220px;
     font-size: 13px;
     color: var(--ink-2);
+  }
+  .merge-btn {
+    margin-top: 8px;
+    padding-left: 0;
+    padding-right: 0;
   }
   .track {
     margin-top: 6px;

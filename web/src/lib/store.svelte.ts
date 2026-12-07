@@ -2,6 +2,7 @@ import { applyScopeEdits, downloadName, isoLocal, saveText, serialize, type Scop
 import { browserStorage, deleteDraft, findDraft, fingerprint, restorableEdits, saveDraft } from './draft'
 import { fmtDateTime, plural } from './format'
 import { History } from './history'
+import { mergeDecisions, type MergeReport } from './merge'
 import { buildModel, type Model } from './model'
 import { parseCartography } from './parse'
 import { decision, isSkipped, sameScope, scopeChanges, scopeList, scopeListText, type Decision } from './scope'
@@ -34,11 +35,15 @@ class DataStore {
   loading = $state(false)
   /** Migration scope changes made in this page and not downloaded yet, by repo path. */
   edits = $state<ScopeEdits>({})
+  /** The last merge of another file's decisions, until it is undone or dismissed, or another file is opened. */
+  mergeReport = $state.raw<MergeReport | null>(null)
   /** What the last undo or redo did, shown for a moment. */
   notice = $state<string | null>(null)
   /** fingerprint() of the loaded file: unsaved scope changes are kept in the browser under it (see draft.ts). */
   private fileId = $state<string | null>(null)
   private history = new History<ScopeEdits>()
+  /** history.size right after the merge: undoing below it undoes the merge. 0: nothing to watch. */
+  private mergeDepth = 0
   private noticeTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor() {
@@ -68,6 +73,7 @@ class DataStore {
     this.source = source
     this.error = null
     this.resetEdits()
+    this.dismissMerge()
     this.skippedPass = null
     this.fileId = fingerprint(text)
     this.restoreDraft()
@@ -166,17 +172,58 @@ class DataStore {
     )
   }
 
-  /** Run a scope change as one undo step, if it changed anything. */
-  private change(label: string, apply: () => void) {
+  /**
+   * Bring in the migration decisions of another file (see merge.ts), on top of the unsaved
+   * changes, as one undo step. The open file's repos and facts stay as they are.
+   */
+  async mergeFile(file: File) {
+    if (!this.model) return
+    this.loading = true
+    try {
+      const other = parseCartography(await file.text(), file.name)
+      const report = mergeDecisions(this.model, (p) => this.migrationOf(p), other, file.name, isoLocal(new Date()))
+      const changed = this.change(`Merged the decisions of ${file.name}`, () => {
+        for (const [path, next] of Object.entries(report.edits)) this.record(path, next)
+      })
+      this.mergeReport = report
+      this.mergeDepth = changed ? this.history.size : 0
+      this.error = null
+    } catch (err) {
+      this.error = (err as Error).message
+    } finally {
+      this.loading = false
+    }
+  }
+
+  dismissMerge() {
+    this.mergeReport = null
+    this.mergeDepth = 0
+  }
+
+  /** Use this decision for the repo (a merge conflict's other side), with the repos under it following, as one undo step. */
+  useDecision(path: string, m: Migration) {
+    if (!this.model) return
+    const changes = scopeChanges(this.model, (p) => this.migrationOf(p), [path], m.in_scope, isoLocal(new Date()))
+    this.change(`${m.in_scope ? 'Put' : 'Took'} ${path.split('/').pop()} ${m.in_scope ? 'in' : 'out of'} the migration`, () => {
+      for (const [p, next] of Object.entries(changes)) this.record(p, next)
+      this.record(path, { ...m })
+    })
+  }
+
+  /** Run a scope change as one undo step, if it changed anything. True if it did. */
+  private change(label: string, apply: () => void): boolean {
     const before = $state.snapshot(this.edits)
     apply()
-    if (JSON.stringify(before) !== JSON.stringify($state.snapshot(this.edits))) this.history.push(label, before)
+    if (JSON.stringify(before) === JSON.stringify($state.snapshot(this.edits))) return false
+    this.history.push(label, before)
+    return true
   }
 
   undo() {
     const step = this.history.undo($state.snapshot(this.edits))
     this.show(step ? `Undone: ${step.label}` : 'Nothing to undo')
     if (step) this.edits = step.value
+    if (this.mergeDepth && this.history.size < this.mergeDepth) this.dismissMerge()
   }
 
   redo() {
@@ -209,6 +256,7 @@ class DataStore {
     this.source = name
     this.fileId = fingerprint(text)
     this.resetEdits()
+    this.mergeDepth = 0 // downloaded: the merge can no longer be undone, its report stays
   }
 
   /**
@@ -273,6 +321,7 @@ class DataStore {
     if (!this.canReplace()) return
     this.forgetDraft()
     this.resetEdits()
+    this.dismissMerge()
     this.skippedPass = null
     this.model = null
     this.source = null
