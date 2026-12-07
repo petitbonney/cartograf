@@ -190,6 +190,11 @@ describe('scopeList', () => {
     repos: {
       'g/svc': {
         ...repo('yes', ['g/b-framework']),
+        branches: {
+          'release/2': { framework_links: [] },
+          main: { default: true },
+          develop: { framework_links: [] },
+        },
         kind: 'linked',
         uses: { 'g/b-framework': { main: ['2.0'] } },
         project_id: 7,
@@ -218,7 +223,7 @@ describe('scopeList', () => {
         kind: 'framework',
         frameworks: ['g/a-framework'],
         project_id: null,
-        default_branch: 'main',
+        branches: ['main'],
         // no web_url stored: built from the GitLab URL
         web_url: 'https://gl.test/g/b-framework',
       },
@@ -227,7 +232,8 @@ describe('scopeList', () => {
         kind: 'linked',
         frameworks: ['g/b-framework'],
         project_id: 7,
-        default_branch: 'main',
+        // the default branch first, then the others by name
+        branches: ['main', 'develop', 'release/2'],
         web_url: 'https://gl.test/g/svc',
       },
     ])

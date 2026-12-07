@@ -167,7 +167,8 @@ export interface ScopeEntry {
   /** the frameworks it uses (for a framework: the frameworks it builds on); empty for an ad hoc repo */
   frameworks: string[]
   project_id: number | null
-  default_branch: string | null
+  /** the branches read by the crawl: the default branch first, then the others by name */
+  branches: string[]
   web_url: string | null
 }
 
@@ -175,12 +176,12 @@ export interface ScopeEntry {
 export function scopeList(model: Model, migrationOf: (path: string) => Migration | null): ScopeEntry[] {
   return model.repos
     .filter((r) => migrationOf(r.path)?.in_scope === true)
-    .map(({ path, kind, repo, webUrl }) => ({
+    .map(({ path, kind, repo, branchNames, webUrl }) => ({
       path,
       kind,
       frameworks: Object.keys(repo.uses ?? {}).sort(),
       project_id: repo.project_id ?? null,
-      default_branch: repo.default_branch ?? null,
+      branches: branchNames,
       web_url: webUrl,
     }))
 }

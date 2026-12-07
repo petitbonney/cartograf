@@ -28,7 +28,7 @@ For each repository, the stronger decision wins: in or out > skipped > none. Whe
 
 A panel then lists what changed: the decisions taken from the other file, the repositories left out with their framework or undecided again, the decisions on repositories the open file no longer has (dropped), and the repositories decided differently in the two files, each with a button to use the other file's decision instead. It warns when the other file comes from a later crawl, since only its decisions are used.
 
-**Scope list (JSON)**, in the Overview's migration scope card, downloads the repositories in the migration (frameworks included) as `migration-scope-YYYY-MM-DDTHH-MM.json`, sorted by path. Each entry has the repository's `path`, its `kind` (`framework`, `linked`: uses a framework, or `adhoc`: Maven, no framework), the `frameworks` it uses (for a framework, the frameworks it builds on; empty for an ad hoc repository), its `project_id`, `default_branch` and GitLab `web_url`:
+**Scope list (JSON)**, in the Overview's migration scope card, downloads the repositories in the migration (frameworks included) as `migration-scope-YYYY-MM-DDTHH-MM.json`, sorted by path. Each entry has the repository's `path`, its `kind` (`framework`, `linked`: uses a framework, or `adhoc`: Maven, no framework), the `frameworks` it uses (for a framework, the frameworks it builds on; empty for an ad hoc repository), its `project_id`, the `branches` the crawl read (the default branch first, then the others by name) and its GitLab `web_url`:
 
 ```json
 [
@@ -37,7 +37,7 @@ A panel then lists what changed: the decisions taken from the other file, the re
     "kind": "linked",
     "frameworks": ["grp/acme-framework"],
     "project_id": 456,
-    "default_branch": "main",
+    "branches": ["main", "develop", "release/2.0"],
     "web_url": "https://gitlab.example.com/grp/svc"
   }
 ]
